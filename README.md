@@ -50,7 +50,7 @@ Copy `.env.example` to `.env` (or `backend/.env`) and add your Gemini API key:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=text-embedding-004
 DATABASE_PATH=./data/codetrace.db
 UPLOAD_DIR=./data/uploads
@@ -58,6 +58,33 @@ MAX_UPLOAD_MB=10
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 RATE_LIMIT_PER_MINUTE=30
 ```
+
+Optional fallback providers use their own server-side keys:
+
+```env
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openrouter/free
+AI_PROVIDER_ORDER=gemini,groq,openrouter
+AI_PROVIDER_COOLDOWN_SECONDS=300
+```
+
+Provider priority is Gemini, Groq, then OpenRouter. Missing keys are skipped.
+Retryable provider failures move to the next provider, while authentication
+errors and invalid request configuration stop immediately. Quota-limited
+providers enter a cooldown and are retried after recovery. Provider keys must
+never be placed in `VITE_*` variables or frontend files.
+
+Create provider keys from the provider dashboards:
+
+- Gemini: Google AI Studio
+- Groq: Groq Console
+- OpenRouter: OpenRouter Keys page
+
+To disable a provider, leave its API-key variable empty. To change provider
+priority, update `AI_PROVIDER_ORDER`. The existing Gemini embedding model is
+not changed by fallback configuration.
 
 For a public judging deployment, set `ENVIRONMENT=production`,
 `DEMO_ACCESS_CODE` to a judge-only value, and list the exact Vercel frontend

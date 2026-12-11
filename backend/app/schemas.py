@@ -1,0 +1,275 @@
+from datetime import datetime
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Language(str, Enum):
+    EN = "en"
+    TA = "ta"
+
+
+class EvaluationStatus(str, Enum):
+    MASTERED = "MASTERED"
+    PARTIAL = "PARTIAL"
+    MISCONCEPTION = "MISCONCEPTION"
+
+
+SCORE_DELTAS: dict[EvaluationStatus, int] = {
+    EvaluationStatus.MASTERED: 25,
+    EvaluationStatus.PARTIAL: 5,
+    EvaluationStatus.MISCONCEPTION: -15,
+}
+
+
+class ExtractedPage(BaseModel):
+    page_number: int = Field(..., ge=1)
+    text: str
+
+
+class DocumentChunk(BaseModel):
+    chunk_id: str
+    document_id: str
+    document_name: str
+    page_number: int = Field(..., ge=1)
+    chunk_index: int = Field(..., ge=0)
+    text: str
+    char_count: int = Field(..., ge=0)
+
+
+class RetrievedChunk(BaseModel):
+    chunk_id: str
+    document_id: str
+    document_name: str
+    page_number: int = Field(..., ge=1)
+    text: str
+    score: float
+
+
+class VerifiedCitation(BaseModel):
+    document_id: str | None = None
+    document_name: str | None = None
+    chunk_id: str | None = None
+    page_number: int | None = Field(default=None, ge=1)
+    quote: str = ""
+    verified: bool = False
+    covered_in_notes: bool = False
+    note: str | None = None
+
+
+# ---- LLM Structured Output Schemas ----
+
+class LLMVivaQuestionOutput(BaseModel):
+    target_line: int = Field(..., ge=1)
+    concept_tag: str = Field(..., min_length=1, max_length=100)
+    question: str = Field(..., min_length=5)
+    expected_reasoning_points: list[str] = Field(..., min_length=1, max_length=6)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+    covered_in_notes: bool = True
+
+
+class LLMReasoningCheck(BaseModel):
+    point: str
+    met: bool
+    evidence: str
+
+
+class LLMEvaluationOutput(BaseModel):
+    status: EvaluationStatus
+    feedback: str = Field(..., min_length=5)
+    reasoning_checks: list[LLMReasoningCheck] = Field(..., min_length=1)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+    socratic_hint: str | None = None
+    misconception_summary: str | None = None
+
+
+class LLMHintOutput(BaseModel):
+    socratic_hint: str = Field(..., min_length=5)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+
+
+class ReplayVariable(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    value: str = Field(..., max_length=1000)
+
+
+class LLMReplayStep(BaseModel):
+    step_number: int = Field(..., ge=1)
+    target_line: int = Field(..., ge=1)
+    operation: str
+    variables_before: list[ReplayVariable]
+    variables_after: list[ReplayVariable]
+    explanation: str
+    prediction_prompt: str
+    expected_prediction_key: str
+    expected_prediction_value: str
+
+
+class LLMReplayTraceOutput(BaseModel):
+    title: str
+    steps: list[LLMReplayStep] = Field(..., min_length=2, max_length=8)
+
+
+# ---- API Request / Response Schemas ----
+
+class SessionCreate(BaseModel):
+    subject: str = Field(..., min_length=2, max_length=120)
+    assignment: str = Field(..., min_length=2, max_length=240)
+    programming_language: str = Field(..., min_length=1, max_length=40)
+    feedback_language: Language = Language.EN
+
+
+class SessionResponse(BaseModel):
+    id: str
+    subject: str
+    assignment: str
+    programming_language: str
+    feedback_language: Language
+    created_at: datetime
+    document_count: int = 0
+    code_submitted: bool = False
+
+
+class DocumentUploadResponse(BaseModel):
+    document_id: str
+    session_id: str
+    filename: str
+    page_count: int
+    chunk_count: int
+    embedding_provider: str
+    pages_preview: list[ExtractedPage]
+
+
+class CodeSubmitRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=50000)
+    language: str | None = Field(default=None, max_length=40)
+
+
+class CodeSubmitResponse(BaseModel):
+    code_id: str
+    session_id: str
+    language: str
+    line_count: int
+    numbered_preview: list[str]
+    created_at: datetime
+
+
+class VivaGenerateRequest(BaseModel):
+    focus_concept: str | None = Field(default=None, max_length=100)
+    language: Language | None = None
+
+
+class VivaQuestionResponse(BaseModel):
+    question_id: str
+    session_id: str
+    code_id: str
+    target_line: int
+    target_line_code: str
+    concept_tag: str
+    question: str
+    expected_reasoning_points: list[str]
+    citation: VerifiedCitation
+    language: Language
+    prioritized_weak_concept: str | None = None
+    created_at: datetime
+
+
+class AnswerEvaluateRequest(BaseModel):
+    question_id: str
+    student_answer: str = Field(..., min_length=2, max_length=8000)
+    language: Language | None = None
+
+
+class AnswerEvaluateResponse(BaseModel):
+    attempt_id: str
+    question_id: str
+    session_id: str
+    status: EvaluationStatus
+    score_delta: int
+    concept_tag: str
+    updated_mastery_score: int
+    feedback: str
+    reasoning_checks: list[LLMReasoningCheck]
+    citation: VerifiedCitation
+    socratic_hint: str | None = None
+    misconception_summary: str | None = None
+    created_at: datetime
+
+
+class HintRequest(BaseModel):
+    question_id: str
+    student_answer: str | None = Field(default=None, max_length=4000)
+    language: Language | None = None
+
+
+class HintResponse(BaseModel):
+    question_id: str
+    socratic_hint: str
+    citation: VerifiedCitation
+    language: Language
+
+
+class ConceptMasteryItem(BaseModel):
+    concept_tag: str
+    mastery_score: int
+    attempts_count: int
+    mastered_count: int
+    partial_count: int
+    misconception_count: int
+    last_status: EvaluationStatus | None = None
+    updated_at: datetime
+
+
+class AttemptHistoryItem(BaseModel):
+    attempt_id: str
+    question_id: str
+    target_line: int
+    concept_tag: str
+    question: str
+    student_answer: str
+    status: EvaluationStatus
+    score_delta: int
+    feedback: str
+    socratic_hint: str | None = None
+    citation: VerifiedCitation
+    created_at: datetime
+
+
+class SessionDetailResponse(BaseModel):
+    session: SessionResponse
+    documents: list[dict]
+    latest_code: CodeSubmitResponse | None = None
+    questions: list[VivaQuestionResponse]
+    attempts: list[AttemptHistoryItem]
+    mastery: list[ConceptMasteryItem]
+
+
+class ReplayScenarioSummary(BaseModel):
+    scenario_id: str
+    title: str
+    language: str
+    description: str
+    mode: Literal["verified_trace", "static_ai_analysis"]
+    step_count: int
+
+
+class ReplayScenarioResponse(BaseModel):
+    scenario_id: str
+    title: str
+    language: str
+    mode: Literal["verified_trace", "static_ai_analysis"]
+    disclaimer: str
+    code_lines: list[str]
+    steps: list[LLMReplayStep]
+
+
+class ReplayAnalyzeRequest(BaseModel):
+    session_id: str
+    language: Language | None = None

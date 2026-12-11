@@ -1,0 +1,223 @@
+import { AlertTriangle, CheckCircle2, HelpCircle, Lightbulb, RefreshCw, Send, Sparkles } from 'lucide-react'
+
+const STATUS_STYLES = {
+  MASTERED: {
+    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+    delta: '+25',
+  },
+  PARTIAL: {
+    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+    delta: '+5',
+  },
+  MISCONCEPTION: {
+    badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+    delta: '-15',
+  },
+}
+
+export default function VivaInteractionPane({
+  language,
+  onChangeLanguage,
+  codeSubmitted,
+  currentQuestion,
+  studentAnswer,
+  onChangeAnswer,
+  evaluation,
+  extraHint,
+  loadingQuestion,
+  evaluating,
+  loadingHint,
+  error,
+  onGenerateQuestion,
+  onEvaluate,
+  onRequestHint,
+}) {
+  const statusStyle = evaluation ? STATUS_STYLES[evaluation.status] : null
+
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-charcoal-700 pb-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-100">Socratic Viva Examiner</h2>
+          <p className="text-xs text-slate-400">
+            Line-grounded questioning — hints guide, never spoil.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Feedback language"
+            value={language}
+            onChange={(e) => onChangeLanguage(e.target.value)}
+            className="rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-1.5 text-xs text-slate-200 focus:border-teal-500 focus:outline-none"
+          >
+            <option value="en">English</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={onGenerateQuestion}
+            disabled={!codeSubmitted || loadingQuestion}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {loadingQuestion ? 'Generating...' : currentQuestion ? 'Next Question' : 'Generate Viva Question'}
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+          {error}
+        </div>
+      ) : null}
+
+      {!currentQuestion ? (
+        <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-charcoal-700 bg-charcoal-850/60 p-8 text-center">
+          <HelpCircle className="mb-3 h-8 w-8 text-sky-400" />
+          <p className="text-sm font-medium text-slate-200">Ready for your viva</p>
+          <p className="mt-1 max-w-sm text-xs text-slate-400">
+            Upload lecture notes (optional or recommended for page-cited grounding), submit your code on the left, and click{' '}
+            <span className="text-sky-300 font-medium">Generate Viva Question</span>.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-teal-500/30 bg-charcoal-850 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-md bg-teal-500/15 border border-teal-500/40 px-2 py-0.5 font-mono text-teal-300">
+                Line {currentQuestion.target_line}
+              </span>
+              <span className="rounded-md bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-sky-300">
+                {currentQuestion.concept_tag}
+              </span>
+              {currentQuestion.prioritized_weak_concept ? (
+                <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300">
+                  Adaptive Focus: {currentQuestion.prioritized_weak_concept}
+                </span>
+              ) : null}
+            </div>
+
+            <pre className="overflow-x-auto rounded-lg bg-charcoal-950 px-3 py-2 font-mono text-xs text-slate-200 border border-charcoal-700">
+              {currentQuestion.target_line}: {currentQuestion.target_line_code}
+            </pre>
+
+            <p className="text-sm sm:text-base font-medium leading-relaxed text-slate-100">
+              {currentQuestion.question}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="student-answer" className="block text-xs font-medium text-slate-300">
+              Explain your reasoning (state transitions, invariants, or edge cases):
+            </label>
+            <textarea
+              id="student-answer"
+              rows={4}
+              value={studentAnswer}
+              onChange={(e) => onChangeAnswer(e.target.value)}
+              placeholder={
+                language === 'ta'
+                  ? 'இந்த வரி ஏன் இவ்வாறு செயல்படுகிறது என்பதை விளக்கவும்...'
+                  : 'Explain why this line behaves this way and what happens to variables...'
+              }
+              className="w-full rounded-xl border border-charcoal-700 bg-charcoal-950 p-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onRequestHint}
+                disabled={loadingHint}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-2 text-xs font-medium text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition"
+              >
+                <Lightbulb className="h-3.5 w-3.5" />
+                {loadingHint ? 'Thinking...' : 'Need Socratic Hint'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onEvaluate}
+                disabled={evaluating || studentAnswer.trim().length < 2}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50 transition"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {evaluating ? 'Evaluating...' : 'Submit Explanation'}
+              </button>
+            </div>
+          </div>
+
+          {extraHint ? (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-100 space-y-1">
+              <div className="font-semibold text-amber-300 flex items-center gap-1.5">
+                <Lightbulb className="h-3.5 w-3.5" /> Socratic Hint
+              </div>
+              <p className="leading-relaxed">{extraHint.socratic_hint}</p>
+            </div>
+          ) : null}
+
+          {evaluation ? (
+            <div className="rounded-xl border border-charcoal-700 bg-charcoal-850 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyle.badge}`}>
+                    {evaluation.status === 'MASTERED' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                    )}
+                    {evaluation.status} ({statusStyle.delta})
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    Concept Mastery: <strong className="text-slate-100">{evaluation.updated_mastery_score}/100</strong>
+                  </span>
+                </div>
+
+                {evaluation.status !== 'MASTERED' ? (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('student-answer')?.focus()}
+                    className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retry Explanation
+                  </button>
+                ) : null}
+              </div>
+
+              <p className="text-sm leading-relaxed text-slate-200">{evaluation.feedback}</p>
+
+              {evaluation.reasoning_checks?.length ? (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Reasoning Checks
+                  </div>
+                  {evaluation.reasoning_checks.map((chk, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 rounded-lg bg-charcoal-900/80 px-3 py-2 text-xs"
+                    >
+                      <span className={chk.met ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                        {chk.met ? '✓' : '✗'}
+                      </span>
+                      <div>
+                        <div className="font-medium text-slate-200">{chk.point}</div>
+                        <div className="text-slate-400">{chk.evidence}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {evaluation.socratic_hint ? (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+                  <span className="font-semibold text-amber-300">Socratic Hint: </span>
+                  {evaluation.socratic_hint}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
