@@ -31,9 +31,6 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
         api.getSessionDetail(sessionId),
         api.getSessionCode(sessionId),
       ])
-      // #region agent log
-      fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'A-B-C-E',location:'WorkspacePage.jsx:refreshSession',message:'session detail shapes',data:{detailType:det===null?'null':Array.isArray(det)?'array':typeof det,detailKeys:det&&typeof det==='object'?Object.keys(det):null,documentsType:det?.documents===null?'null':Array.isArray(det?.documents)?'array':typeof det?.documents,documentsCtor:det?.documents?.constructor?.name??null,masteryType:det?.mastery===null?'null':Array.isArray(det?.mastery)?'array':typeof det?.mastery,masteryCtor:det?.mastery?.constructor?.name??null,masteryKeys:det?.mastery&&typeof det.mastery==='object'&&!Array.isArray(det.mastery)?Object.keys(det.mastery).slice(0,8):null,attemptsType:det?.attempts===null?'null':Array.isArray(det?.attempts)?'array':typeof det?.attempts,questionsType:det?.questions===null?'null':Array.isArray(det?.questions)?'array':typeof det?.questions,codeSubmitted:codeResp?.submitted??null,codeType:codeResp?.code===null?'null':Array.isArray(codeResp?.code)?'array':typeof codeResp?.code,codeKeys:codeResp&&typeof codeResp==='object'?Object.keys(codeResp):null},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
       setDetail(det)
       setLanguage(det.session.feedback_language || 'en')
       if (codeResp.submitted) {
@@ -44,6 +41,10 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
         setCurrentQuestion(det.questions[0])
       }
     } catch (err) {
+      if (err?.status === 404) {
+        setError('This session was not found — it may have expired after a server restart. Start a new session to continue.')
+        return
+      }
       setError(err.message)
     }
   }, [sessionId, currentQuestion])

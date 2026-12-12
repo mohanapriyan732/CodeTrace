@@ -153,37 +153,42 @@ export default function ExecutionReplay({ activeSessionId = null }) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {/* Code Lines Panel */}
-            <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 overflow-hidden">
-              <div className="border-b border-charcoal-700 bg-charcoal-850 px-4 py-2.5 text-xs font-semibold text-slate-300">
-                Source Lines (Active Target: Line {currentStep?.target_line})
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-stretch">
+            {/* Code Lines Panel — fixed viewport height with its own scrolling area */}
+            <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-charcoal-700 bg-charcoal-900 lg:h-[70vh] lg:max-h-[44rem] lg:min-h-[26rem]">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-charcoal-700 bg-charcoal-850 px-4 py-2.5">
+                <span className="text-xs font-semibold text-slate-300">Source Lines</span>
+                <span className="font-mono text-[11px] text-teal-300">
+                  Active Target: Line {currentStep?.target_line ?? '—'}
+                </span>
               </div>
-              <div className="p-3 font-mono text-xs sm:text-sm space-y-0.5 overflow-x-auto">
-                {trace.code_lines.map((line, i) => {
-                  const lineNo = i + 1
-                  const active = currentStep?.target_line === lineNo
-                  return (
-                    <div
-                      key={lineNo}
-                      className={`flex items-center gap-3 rounded px-2.5 py-1 transition ${
-                        active
-                          ? 'bg-teal-500/20 border-l-2 border-teal-400 text-teal-100 font-medium'
-                          : 'text-slate-300'
-                      }`}
-                    >
-                      <span className="w-6 shrink-0 text-right text-slate-500 select-none">{lineNo}</span>
-                      <pre className="whitespace-pre">{line || ' '}</pre>
-                    </div>
-                  )
-                })}
+              <div className="max-h-[60vh] overflow-auto p-3 font-mono text-xs sm:text-sm lg:max-h-none lg:min-h-0 lg:flex-1">
+                <div className="min-w-max space-y-0.5">
+                  {trace.code_lines.map((line, i) => {
+                    const lineNo = i + 1
+                    const active = currentStep?.target_line === lineNo
+                    return (
+                      <div
+                        key={lineNo}
+                        className={`flex items-center gap-3 rounded px-2.5 py-1 transition ${
+                          active
+                            ? 'bg-teal-500/20 border-l-2 border-teal-400 text-teal-100 font-medium'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        <span className="w-6 shrink-0 text-right text-slate-500 select-none">{lineNo}</span>
+                        <pre className="whitespace-pre">{line || ' '}</pre>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            </section>
 
-            {/* Interactive Prediction & State Panel */}
+            {/* Interactive Prediction & State Panel — independent scrolling, stable height */}
             {currentStep ? (
-              <div className="flex flex-col justify-between gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
-                <div className="space-y-4">
+              <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-charcoal-700 bg-charcoal-900 lg:h-[70vh] lg:max-h-[44rem] lg:min-h-[26rem]">
+                <div className="max-h-[70vh] space-y-4 overflow-y-auto p-4 sm:p-5 lg:max-h-none lg:min-h-0 lg:flex-1">
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
                       Current Operation (Line {currentStep.target_line})
@@ -198,9 +203,9 @@ export default function ExecutionReplay({ activeSessionId = null }) {
                       </div>
                       <div className="space-y-1 font-mono text-xs">
                         {variableEntries(currentStep.variables_before).map(([k, v]) => (
-                          <div key={k} className="flex justify-between">
+                          <div key={k} className="flex justify-between gap-2">
                             <span className="text-slate-400">{k}</span>
-                            <span className="text-slate-100">{v}</span>
+                            <span className="text-slate-100 break-all text-right">{v}</span>
                           </div>
                         ))}
                       </div>
@@ -216,9 +221,9 @@ export default function ExecutionReplay({ activeSessionId = null }) {
                               const beforeEntries = Object.fromEntries(variableEntries(currentStep.variables_before))
                               const changed = beforeEntries[k] !== v
                             return (
-                              <div key={k} className="flex justify-between">
+                              <div key={k} className="flex justify-between gap-2">
                                 <span className="text-slate-400">{k}</span>
-                                <span className={changed ? 'text-teal-300 font-semibold' : 'text-slate-200'}>
+                                <span className={`break-all text-right ${changed ? 'text-teal-300 font-semibold' : 'text-slate-200'}`}>
                                   {v}
                                 </span>
                               </div>
@@ -243,7 +248,7 @@ export default function ExecutionReplay({ activeSessionId = null }) {
                         value={prediction}
                         onChange={(e) => setPrediction(e.target.value)}
                         placeholder={`Enter value for ${currentStep.expected_prediction_key}`}
-                        className="flex-1 min-w-[160px] rounded-lg border border-charcoal-700 bg-charcoal-950 px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
+                        className="min-w-[160px] flex-1 rounded-lg border border-charcoal-700 bg-charcoal-950 px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-teal-500 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -285,7 +290,7 @@ export default function ExecutionReplay({ activeSessionId = null }) {
                   ) : null}
                 </div>
 
-                <div className="flex items-center justify-between border-t border-charcoal-700 pt-3">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-charcoal-700 bg-charcoal-900 px-4 py-3">
                   <button
                     type="button"
                     disabled={stepIndex === 0}
@@ -310,8 +315,12 @@ export default function ExecutionReplay({ activeSessionId = null }) {
                     Next Step <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              </section>
+            ) : (
+              <div className="flex items-center justify-center rounded-xl border border-charcoal-700 bg-charcoal-900 p-6 text-sm text-slate-400 lg:h-[70vh] lg:max-h-[44rem] lg:min-h-[26rem]">
+                Select a trace to inspect its execution steps.
               </div>
-            ) : null}
+            )}
           </div>
         </div>
       ) : null}
