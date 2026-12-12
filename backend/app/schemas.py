@@ -75,6 +75,23 @@ class LLMReasoningCheck(BaseModel):
     point: str
     met: bool
     evidence: str
+    evidence_label: str | None = None  # SUPPORTED BY MATERIAL / EXTERNAL KNOWLEDGE / ...
+
+
+class EvidenceClaim(BaseModel):
+    claim: str
+    label: str  # SUPPORTED BY MATERIAL / EXTERNAL KNOWLEDGE / NOT SUPPORTED BY MATERIAL / TECHNICALLY INCORRECT / INSUFFICIENT EVIDENCE
+    explanation: str
+    citation: VerifiedCitation | None = None
+
+
+class EvidenceAssessment(BaseModel):
+    understanding_score: int = Field(..., ge=0, le=100)
+    evidence_coverage: str = "INSUFFICIENT EVIDENCE"
+    claims: list[EvidenceClaim] = Field(default_factory=list)
+    unsupported_claims: list[str] = Field(default_factory=list)
+    external_knowledge_claims: list[str] = Field(default_factory=list)
+    summary: str = ""
 
 
 class LLMEvaluationOutput(BaseModel):
@@ -86,6 +103,9 @@ class LLMEvaluationOutput(BaseModel):
     source_quote: str = ""
     socratic_hint: str | None = None
     misconception_summary: str | None = None
+    understanding_score: int | None = Field(default=None, ge=0, le=100)
+    evidence_coverage: str | None = None
+    claims: list[EvidenceClaim] = Field(default_factory=list)
 
 
 class LLMHintOutput(BaseModel):
@@ -120,10 +140,17 @@ class LLMReplayTraceOutput(BaseModel):
 # ---- API Request / Response Schemas ----
 
 class SessionCreate(BaseModel):
+    subject: str = Field("", max_length=120)
+    assignment: str = Field("", max_length=240)
+    programming_language: str = Field("", max_length=40)
+    feedback_language: Language = Language.EN
+
+
+class SessionMetadataUpdate(BaseModel):
     subject: str = Field(..., min_length=2, max_length=120)
     assignment: str = Field(..., min_length=2, max_length=240)
     programming_language: str = Field(..., min_length=1, max_length=40)
-    feedback_language: Language = Language.EN
+    detected_metadata_confirmed: bool = True
 
 
 class SessionResponse(BaseModel):
@@ -135,6 +162,30 @@ class SessionResponse(BaseModel):
     created_at: datetime
     document_count: int = 0
     code_submitted: bool = False
+    detected_subject: str | None = None
+    detected_assignment: str | None = None
+    detected_programming_languages: list[str] = Field(default_factory=list)
+    detected_concepts: list[str] = Field(default_factory=list)
+    detection_confidence: str | None = None
+    metadata_confirmed: bool = False
+
+
+class DetectedMetadata(BaseModel):
+    subject: str | None = None
+    assignment: str | None = None
+    programming_languages: list[str] = Field(default_factory=list)
+    concepts: list[str] = Field(default_factory=list)
+    confidence: str = "low"
+    notes: list[str] = Field(default_factory=list)
+
+
+class LanguageMismatch(BaseModel):
+    selected_language: str
+    pdf_languages: list[str] = Field(default_factory=list)
+    code_language: str | None = None
+    is_mismatch: bool = False
+    severity: str = "none"
+    message: str = ""
 
 
 class DocumentUploadResponse(BaseModel):
@@ -145,11 +196,15 @@ class DocumentUploadResponse(BaseModel):
     chunk_count: int
     embedding_provider: str
     pages_preview: list[ExtractedPage]
+    detected_metadata: DetectedMetadata | None = None
+    language_mismatch: LanguageMismatch | None = None
+    session: SessionResponse | None = None
 
 
 class CodeSubmitRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=50000)
     language: str | None = Field(default=None, max_length=40)
+    confirm_language_mismatch: bool = False
 
 
 class CodeSubmitResponse(BaseModel):
@@ -159,6 +214,7 @@ class CodeSubmitResponse(BaseModel):
     line_count: int
     numbered_preview: list[str]
     created_at: datetime
+    language_mismatch: LanguageMismatch | None = None
 
 
 class VivaGenerateRequest(BaseModel):
@@ -200,6 +256,7 @@ class AnswerEvaluateResponse(BaseModel):
     citation: VerifiedCitation
     socratic_hint: str | None = None
     misconception_summary: str | None = None
+    evidence: EvidenceAssessment | None = None
     created_at: datetime
 
 

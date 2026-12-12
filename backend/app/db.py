@@ -65,7 +65,13 @@ class Database:
                     assignment TEXT NOT NULL,
                     programming_language TEXT NOT NULL,
                     feedback_language TEXT NOT NULL DEFAULT 'en',
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    detected_subject TEXT,
+                    detected_assignment TEXT,
+                    detected_programming_languages_json TEXT,
+                    detected_concepts_json TEXT,
+                    detection_confidence TEXT,
+                    metadata_confirmed INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS documents (
@@ -134,6 +140,7 @@ class Database:
                     citation_json TEXT NOT NULL,
                     socratic_hint TEXT,
                     misconception_summary TEXT,
+                    evidence_json TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (question_id) REFERENCES viva_questions(id) ON DELETE CASCADE,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
@@ -154,12 +161,22 @@ class Database:
                 );
                 """
             )
-            columns = {
-                row["name"]
-                for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
-            }
-            if "owner_id" not in columns:
+            session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+            if "owner_id" not in session_columns:
                 conn.execute("ALTER TABLE sessions ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'")
+            for col, ddl in {
+                "detected_subject": "ALTER TABLE sessions ADD COLUMN detected_subject TEXT",
+                "detected_assignment": "ALTER TABLE sessions ADD COLUMN detected_assignment TEXT",
+                "detected_programming_languages_json": "ALTER TABLE sessions ADD COLUMN detected_programming_languages_json TEXT",
+                "detected_concepts_json": "ALTER TABLE sessions ADD COLUMN detected_concepts_json TEXT",
+                "detection_confidence": "ALTER TABLE sessions ADD COLUMN detection_confidence TEXT",
+                "metadata_confirmed": "ALTER TABLE sessions ADD COLUMN metadata_confirmed INTEGER NOT NULL DEFAULT 0",
+            }.items():
+                if col not in session_columns:
+                    conn.execute(ddl)
+            attempt_columns = {row["name"] for row in conn.execute("PRAGMA table_info(answer_attempts)").fetchall()}
+            if "evidence_json" not in attempt_columns:
+                conn.execute("ALTER TABLE answer_attempts ADD COLUMN evidence_json TEXT")
 
     def create_session(
         self,
@@ -171,23 +188,51 @@ class Database:
     ) -> SessionResponse:
         session_id = str(uuid.uuid4())[:12]
         now = _utc_now()
+        subject = subject.strip() or "Untitled Subject"
+        assignment = assignment.strip() or "Untitled Assignment"
+        programming_language = programming_language.strip() or "unspecified"
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT INTO sessions (id, owner_id, subject, assignment, programming_language, feedback_language, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (session_id, owner_id, subject.strip(), assignment.strip(), programming_language.strip(), feedback_language.value, now),
+                (session_id, owner_id, subject, assignment, programming_language, feedback_language.value, now),
             )
         return SessionResponse(
             id=session_id,
-            subject=subject.strip(),
-            assignment=assignment.strip(),
-            programming_language=programming_language.strip(),
+            subject=subject,
+            assignment=assignment,
+            programming_language=programming_language,
             feedback_language=feedback_language,
             created_at=datetime.fromisoformat(now),
             document_count=0,
             code_submitted=False,
+        )
+
+    def _row_to_session(self, row, doc_count: int, code_count: int) -> SessionResponse:
+        def _j(v, default):
+            if not v:
+                return default
+            try:
+                return json.loads(v)
+            except Exception:
+                return default
+        return SessionResponse(
+            id=row["id"],
+            subject=row["subject"],
+            assignment=row["assignment"],
+            programming_language=row["programming_language"],
+            feedback_language=Language(row["feedback_language"]),
+            created_at=datetime.fromisoformat(row["created_at"]),
+            document_count=doc_count,
+            code_submitted=code_count > 0,
+            detected_subject=row["detected_subject"],
+            detected_assignment=row["detected_assignment"],
+            detected_programming_languages=_j(row["detected_programming_languages_json"], []),
+            detected_concepts=_j(row["detected_concepts_json"], []),
+            detection_confidence=row["detection_confidence"],
+            metadata_confirmed=bool(row["metadata_confirmed"]),
         )
 
     def get_session(self, session_id: str, owner_id: str | None = None) -> SessionResponse | None:
@@ -200,16 +245,7 @@ class Database:
                 return None
             doc_count = conn.execute("SELECT COUNT(*) FROM documents WHERE session_id = ?", (session_id,)).fetchone()[0]
             code_count = conn.execute("SELECT COUNT(*) FROM code_submissions WHERE session_id = ?", (session_id,)).fetchone()[0]
-        return SessionResponse(
-            id=row["id"],
-            subject=row["subject"],
-            assignment=row["assignment"],
-            programming_language=row["programming_language"],
-            feedback_language=Language(row["feedback_language"]),
-            created_at=datetime.fromisoformat(row["created_at"]),
-            document_count=doc_count,
-            code_submitted=code_count > 0,
-        )
+        return self._row_to_session(row, doc_count, code_count)
 
     def list_sessions(self, owner_id: str | None = None) -> list[SessionResponse]:
         with self.connect() as conn:
@@ -222,19 +258,31 @@ class Database:
                 sid = row["id"]
                 doc_count = conn.execute("SELECT COUNT(*) FROM documents WHERE session_id = ?", (sid,)).fetchone()[0]
                 code_count = conn.execute("SELECT COUNT(*) FROM code_submissions WHERE session_id = ?", (sid,)).fetchone()[0]
-                result.append(
-                    SessionResponse(
-                        id=sid,
-                        subject=row["subject"],
-                        assignment=row["assignment"],
-                        programming_language=row["programming_language"],
-                        feedback_language=Language(row["feedback_language"]),
-                        created_at=datetime.fromisoformat(row["created_at"]),
-                        document_count=doc_count,
-                        code_submitted=code_count > 0,
-                    )
-                )
+                result.append(self._row_to_session(row, doc_count, code_count))
         return result
+
+    def update_session_detected_metadata(self, session_id: str, *, detected_subject: str | None, detected_assignment: str | None, detected_programming_languages: list[str], detected_concepts: list[str], detection_confidence: str | None) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE sessions
+                SET detected_subject=?, detected_assignment=?, detected_programming_languages_json=?, detected_concepts_json=?, detection_confidence=?
+                WHERE id=?
+                """ ,
+                (detected_subject, detected_assignment, json.dumps(detected_programming_languages), json.dumps(detected_concepts), detection_confidence, session_id),
+            )
+
+    def update_session_metadata(self, session_id: str, *, subject: str, assignment: str, programming_language: str, detected_metadata_confirmed: bool) -> SessionResponse | None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE sessions
+                SET subject=?, assignment=?, programming_language=?, metadata_confirmed=?
+                WHERE id=?
+                """ ,
+                (subject.strip(), assignment.strip(), programming_language.strip(), 1 if detected_metadata_confirmed else 0, session_id),
+            )
+        return self.get_session(session_id)
 
     def save_document_and_chunks(
         self,
@@ -453,6 +501,7 @@ class Database:
         citation: VerifiedCitation,
         socratic_hint: str | None,
         misconception_summary: str | None,
+        evidence: dict | None = None,
     ) -> tuple[str, int, datetime]:
         concept_tag = normalize_concept_tag(concept_tag)
         attempt_id = str(uuid.uuid4())[:12]
@@ -463,8 +512,8 @@ class Database:
                 INSERT INTO answer_attempts (
                     id, question_id, session_id, student_answer, status, score_delta,
                     feedback, reasoning_checks_json, citation_json, socratic_hint,
-                    misconception_summary, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    misconception_summary, evidence_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     attempt_id,
@@ -478,6 +527,7 @@ class Database:
                     citation.model_dump_json(),
                     socratic_hint,
                     misconception_summary,
+                    json.dumps(evidence) if evidence is not None else None,
                     now,
                 ),
             )

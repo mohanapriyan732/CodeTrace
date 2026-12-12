@@ -14,6 +14,8 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
   const [studentAnswer, setStudentAnswer] = useState('')
   const [evaluation, setEvaluation] = useState(null)
   const [extraHint, setExtraHint] = useState(null)
+  const [languageMismatch, setLanguageMismatch] = useState(null)
+  const [mismatchAcknowledged, setMismatchAcknowledged] = useState(false)
 
   const [submittingCode, setSubmittingCode] = useState(false)
   const [uploadingPdf, setUploadingPdf] = useState(false)
@@ -54,7 +56,8 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
     setUploadingPdf(true)
     setError('')
     try {
-      await api.uploadDocument(sessionId, file)
+      const res = await api.uploadDocument(sessionId, file)
+      if (res?.language_mismatch) setLanguageMismatch(res.language_mismatch)
       await refreshSession()
     } catch (err) {
       setError(err.message)
@@ -67,8 +70,9 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
     setSubmittingCode(true)
     setError('')
     try {
-      await api.submitCode(sessionId, code, detail?.session?.programming_language)
+      const res = await api.submitCode(sessionId, code, detail?.session?.programming_language, mismatchAcknowledged)
       setCodeSaved(true)
+      if (res?.language_mismatch) setLanguageMismatch(res.language_mismatch)
       await refreshSession()
     } catch (err) {
       setError(err.message)
@@ -155,7 +159,7 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="xl:col-span-5">
+        <div className="xl:col-span-5 space-y-3">
           <CodeEditorPane
             code={code}
             onChangeCode={(val) => {
@@ -165,6 +169,7 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
               setEvaluation(null)
               setExtraHint(null)
               setStudentAnswer('')
+              setMismatchAcknowledged(false)
             }}
             language={detail.session.programming_language}
             targetLine={currentQuestion?.target_line}
@@ -172,6 +177,16 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
             submittingCode={submittingCode}
             onSubmitCode={handleSubmitCode}
           />
+          {languageMismatch?.is_mismatch ? (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+              <div className="font-semibold text-amber-300 mb-1">Language mismatch warning</div>
+              <p>{languageMismatch.message}</p>
+              <label className="mt-2 flex items-start gap-2 text-amber-200/90">
+                <input type="checkbox" checked={mismatchAcknowledged} onChange={(e) => setMismatchAcknowledged(e.target.checked)} className="mt-0.5" />
+                <span>I understand this mismatch and want to continue with the selected language ({detail.session.programming_language}).</span>
+              </label>
+            </div>
+          ) : null}
         </div>
 
         <div className="xl:col-span-4">

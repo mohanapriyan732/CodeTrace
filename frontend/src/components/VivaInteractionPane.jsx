@@ -33,9 +33,6 @@ export default function VivaInteractionPane({
   onRequestHint,
 }) {
   const statusStyle = evaluation ? STATUS_STYLES[evaluation.status] : null
-  // #region agent log
-  if (evaluation) fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'F',location:'VivaInteractionPane.jsx:render',message:'reasoning_checks shape',data:{checksIsArray:Array.isArray(evaluation.reasoning_checks),checksType:evaluation.reasoning_checks===null?'null':typeof evaluation.reasoning_checks,checksLen:evaluation.reasoning_checks?.length??null,checksCtor:evaluation.reasoning_checks?.constructor?.name??null},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
@@ -215,6 +212,30 @@ export default function VivaInteractionPane({
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
                   <span className="font-semibold text-amber-300">Socratic Hint: </span>
                   {evaluation.socratic_hint}
+                </div>
+              ) : null}
+
+              {evaluation.evidence ? (
+                <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Source evidence</div>
+                    <div className="text-[11px] text-slate-300">Understanding: <span className="font-semibold text-slate-100">{evaluation.evidence.understanding_score}/100</span> ? Coverage: <span className="font-semibold text-slate-100">{evaluation.evidence.evidence_coverage}</span></div>
+                  </div>
+                  {evaluation.evidence.summary ? <p className="text-xs text-slate-300">{evaluation.evidence.summary}</p> : null}
+                  {evaluation.evidence.claims?.length ? (
+                    <div className="space-y-1.5">
+                      {evaluation.evidence.claims.map((c, i) => (
+                        <div key={i} className="rounded-md bg-charcoal-900/70 px-2.5 py-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`rounded px-1.5 py-0.5 font-semibold ${c.label === 'SUPPORTED BY MATERIAL' ? 'bg-emerald-500/15 text-emerald-300' : c.label === 'EXTERNAL KNOWLEDGE' ? 'bg-sky-500/15 text-sky-300' : c.label === 'TECHNICALLY INCORRECT' ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`}>{c.label}</span>
+                            <span className="text-slate-200">{c.claim}</span>
+                          </div>
+                          {c.explanation ? <div className="mt-1 text-slate-400">{c.explanation}</div> : null}
+                          {c.citation?.verified && c.citation?.page_number ? <div className="mt-1 text-emerald-300">Source: {c.citation.document_name || 'Uploaded material'} (p. {c.citation.page_number})</div> : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

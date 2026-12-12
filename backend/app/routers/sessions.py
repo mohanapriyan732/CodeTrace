@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.db import Database
@@ -8,6 +7,7 @@ from app.schemas import (
     DashboardOverviewResponse,
     SessionCreate,
     SessionDetailResponse,
+    SessionMetadataUpdate,
     SessionResponse,
 )
 from app.services.security import get_owner_id
@@ -62,6 +62,30 @@ def get_session_detail(session_id: str, request: Request, db: Database = Depends
         attempts=db.list_attempts(session_id),
         mastery=db.get_mastery(session_id),
     )
+
+
+@router.patch("/sessions/{session_id}/metadata", response_model=SessionResponse)
+def update_session_metadata(
+    session_id: str,
+    payload: SessionMetadataUpdate,
+    request: Request,
+    db: Database = Depends(get_db),
+):
+    owner_id = get_owner_id(request)
+    session = db.get_session(session_id, owner_id=owner_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    updated = db.update_session_metadata(
+        session_id,
+        subject=payload.subject,
+        assignment=payload.assignment,
+        programming_language=payload.programming_language,
+        detected_metadata_confirmed=payload.detected_metadata_confirmed,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    # ensure owner scoping on readback
+    return db.get_session(session_id, owner_id=owner_id) or updated
 
 
 @router.get("/sessions/{session_id}/code")

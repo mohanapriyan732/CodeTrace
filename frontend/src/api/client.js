@@ -34,6 +34,12 @@ export const api = {
     }),
   getSessionDetail: (sessionId) => request(`/api/sessions/${sessionId}`),
   getSessionCode: (sessionId) => request(`/api/sessions/${sessionId}/code`),
+  updateSessionMetadata: (sessionId, payload) =>
+    request(`/api/sessions/${sessionId}/metadata`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   uploadDocument: (sessionId, file) => {
     const formData = new FormData()
     formData.append('file', file)
@@ -42,11 +48,11 @@ export const api = {
       body: formData,
     })
   },
-  submitCode: (sessionId, code, language) =>
+  submitCode: (sessionId, code, language, confirmLanguageMismatch = false) =>
     request(`/api/sessions/${sessionId}/code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, language }),
+      body: JSON.stringify({ code, language, confirm_language_mismatch: confirmLanguageMismatch }),
     }),
   generateViva: (sessionId, { focusConcept = null, language = null } = {}) =>
     request(`/api/sessions/${sessionId}/viva/generate`, {

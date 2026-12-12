@@ -47,9 +47,9 @@ export default function EvidenceMasteryPane({
   uploadingPdf,
 }) {
   const activeCitation = evaluation?.citation || currentQuestion?.citation
-  // #region agent log
-  fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'A-B-C',location:'EvidenceMasteryPane.jsx:render',message:'map inputs before render',data:{documentsIsArray:Array.isArray(documents),documentsType:documents===null?'null':typeof documents,documentsLen:documents?.length??null,masteryIsArray:Array.isArray(mastery),masteryType:mastery===null?'null':typeof mastery,masteryLen:mastery?.length??null,attemptsIsArray:Array.isArray(attempts),attemptsType:attempts===null?'null':typeof attempts,attemptsHasSlice:typeof attempts?.slice==='function',attemptsLen:attempts?.length??null},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
+  const safeDocs = Array.isArray(documents) ? documents : []
+  const safeMastery = Array.isArray(mastery) ? mastery : []
+  const safeAttempts = Array.isArray(attempts) ? attempts : []
 
   return (
     <aside className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
@@ -74,15 +74,15 @@ export default function EvidenceMasteryPane({
 
       <div className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Uploaded Notes ({documents.length})
+          Uploaded Notes ({safeDocs.length})
         </div>
-        {documents.length === 0 ? (
+        {safeDocs.length === 0 ? (
           <p className="rounded-lg border border-dashed border-charcoal-700 p-2.5 text-xs text-slate-400">
             No PDF uploaded yet. Upload lecture notes or lab manuals to enable page-cited grounding.
           </p>
         ) : (
           <div className="space-y-1.5">
-            {documents.map((d) => (
+            {safeDocs.map((d) => (
               <div
                 key={d.id}
                 className="flex items-center justify-between rounded-lg bg-charcoal-850 px-3 py-2 text-xs border border-charcoal-700/70"
@@ -103,11 +103,11 @@ export default function EvidenceMasteryPane({
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           <Award className="h-3.5 w-3.5 text-teal-400" /> Concept Mastery
         </div>
-        {mastery.length === 0 ? (
+        {safeMastery.length === 0 ? (
           <p className="text-xs text-slate-400">Answer a viva question to track concept mastery.</p>
         ) : (
           <div className="space-y-2.5">
-            {mastery.map((m) => {
+            {safeMastery.map((m) => {
               const barColor =
                 m.mastery_score >= 70
                   ? 'bg-emerald-500'
@@ -136,13 +136,13 @@ export default function EvidenceMasteryPane({
         )}
       </div>
 
-      {attempts.length > 0 ? (
+      {safeAttempts.length > 0 ? (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <History className="h-3.5 w-3.5 text-sky-400" /> Recent Attempts ({attempts.length})
+            <History className="h-3.5 w-3.5 text-sky-400" /> Recent Attempts ({safeAttempts.length})
           </div>
           <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-            {attempts.slice(0, 6).map((a) => (
+            {safeAttempts.slice(0, 6).map((a) => (
               <div key={a.attempt_id} className="rounded-lg bg-charcoal-850 p-2.5 text-xs border border-charcoal-700/60">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-slate-300">Line {a.target_line}</span>

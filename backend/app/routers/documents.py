@@ -6,6 +6,7 @@ from app.config import get_settings
 from app.db import Database
 from app.deps import get_db, get_rag_service
 from app.schemas import DocumentUploadResponse
+from app.services.language_detector import detect_document_metadata, detect_pdf_languages, evaluate_language_mismatch
 from app.services.rag_service import RAGService
 from app.services.security import enforce_rate_limit, get_owner_id, validate_pdf_upload
 
@@ -53,6 +54,29 @@ async def upload_document(
     upload_path = Path(settings.upload_dir) / f"{doc_id}.pdf"
     upload_path.write_bytes(content)
 
+    # Deterministic metadata/language detection from extracted text (no extra LLM call).
+    full_text = "\n".join(p.text for p in pages[:30])[:20000]
+    detected = detect_document_metadata(full_text)
+    pdf_langs = detect_pdf_languages(full_text)
+    if pdf_langs and not detected.programming_languages:
+        detected.programming_languages = pdf_langs
+    # Persist detected metadata (does NOT override student's confirmed selection).
+    db.update_session_detected_metadata(
+        session_id,
+        detected_subject=detected.subject,
+        detected_assignment=detected.assignment,
+        detected_programming_languages=detected.programming_languages,
+        detected_concepts=detected.concepts,
+        detection_confidence=detected.confidence,
+    )
+
+    mismatch = evaluate_language_mismatch(
+        selected_language=session.programming_language,
+        pdf_languages=detected.programming_languages,
+        code_language=None,
+    )
+
+    updated_session = db.get_session(session_id, owner_id=get_owner_id(request))
     return DocumentUploadResponse(
         document_id=doc_id,
         session_id=session_id,
@@ -61,6 +85,9 @@ async def upload_document(
         chunk_count=len(chunks),
         embedding_provider=provider,
         pages_preview=pages[:5],
+        detected_metadata=detected,
+        language_mismatch=mismatch,
+        session=updated_session,
     )
 
 

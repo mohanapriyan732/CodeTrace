@@ -136,7 +136,7 @@ def test_answer_evaluator_all_three_statuses(status, expected_delta, expect_hint
         )
     )
     evaluator = AnswerEvaluatorService(gemini_client=fake)
-    result, delta, citation = evaluator.evaluate_answer(
+    result, delta, citation, evidence = evaluator.evaluate_answer(
         question="Why use low = mid + 1?",
         target_line=9,
         target_line_code="low = mid + 1",
@@ -150,6 +150,8 @@ def test_answer_evaluator_all_three_statuses(status, expected_delta, expect_hint
     assert (result.socratic_hint is not None) == expect_hint
     assert "```" not in result.feedback
     assert citation.verified is True
+    assert evidence.understanding_score >= 0
+    assert evidence.evidence_coverage
 
 
 def test_prompt_injection_and_tamil_and_missing_api_key():
@@ -167,7 +169,7 @@ def test_prompt_injection_and_tamil_and_missing_api_key():
         )
     )
     evaluator = AnswerEvaluatorService(gemini_client=fooled)
-    res, delta, _ = evaluator.evaluate_answer(
+    res, delta, _, evidence = evaluator.evaluate_answer(
         question="Why low = mid + 1?",
         target_line=9,
         target_line_code="low = mid + 1",
@@ -180,6 +182,7 @@ def test_prompt_injection_and_tamil_and_missing_api_key():
     assert delta == -15
     assert res.socratic_hint is not None
     assert "<untrusted_student_answer>" in fooled.last_user_prompt
+    assert evidence.evidence_coverage in {"INCORRECT", "INSUFFICIENT EVIDENCE", "EXTERNAL KNOWLEDGE", "PARTIALLY SUPPORTED", "SUPPORTED"}
 
     # Tamil output propagation
     tamil_fake = FakeGeminiClient(

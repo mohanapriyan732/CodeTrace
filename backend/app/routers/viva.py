@@ -126,7 +126,7 @@ def evaluate_viva_answer(
     target_language = payload.language or Language(q["language"])
 
     try:
-        result, score_delta, citation = evaluator.evaluate_answer(
+        result, score_delta, citation, evidence = evaluator.evaluate_answer(
             question=q["question"],
             target_line=q["target_line"],
             target_line_code=q["target_line_code"],
@@ -151,6 +151,7 @@ def evaluate_viva_answer(
         citation=citation,
         socratic_hint=result.socratic_hint,
         misconception_summary=result.misconception_summary,
+        evidence=evidence.model_dump(),
     )
 
     return AnswerEvaluateResponse(
@@ -166,6 +167,7 @@ def evaluate_viva_answer(
         citation=citation,
         socratic_hint=result.socratic_hint,
         misconception_summary=result.misconception_summary,
+        evidence=evidence,
         created_at=created_at,
     )
 
