@@ -26,6 +26,27 @@ export default function App() {
     }
   }, [activeSessionId])
 
+  // Validate persisted session; clear stale IDs that no longer exist on the backend.
+  useEffect(() => {
+    if (!activeSessionId) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const base = (import.meta.env.VITE_API_BASE_URL || (window.location.protocol + '//' + window.location.hostname + ':8000')).replace(/\/$/, '')
+        const res = await fetch(base + '/api/sessions/' + activeSessionId, { credentials: 'include' })
+        if (!res.ok && (res.status === 404 || res.status === 401 || res.status === 403)) {
+          if (cancelled) return
+          window.localStorage.removeItem('codetrace_active_session')
+          setActiveSessionId(null)
+          setRoute('setup')
+        }
+      } catch {
+        // ignore network errors; workspace will show its own error
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
+
   const handleOpenSession = (sessionId) => {
     setActiveSessionId(sessionId)
     setRoute('workspace')

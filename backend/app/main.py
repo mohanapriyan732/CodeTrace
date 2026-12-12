@@ -1,7 +1,8 @@
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
@@ -17,6 +18,22 @@ async def lifespan(_: FastAPI):
     yield
 
 
+def _csp_for_backend() -> str:
+    # API-only backend CSP (safe to enforce; does not affect frontend rendering).
+    # Allows Swagger/ReDoc docs assets from cdn.jsdelivr.net when docs are enabled.
+    return (
+        "default-src 'none'; "
+        "base-uri 'none'; "
+        "frame-ancestors 'none'; "
+        "form-action 'none'; "
+        "img-src 'self' data: https://fastapi.tiangolo.com; "
+        "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        "connect-src 'self'; "
+        "object-src 'none'"
+    )
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_security()
@@ -30,9 +47,23 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.origins_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],
     )
+
+    @app.middleware("http")
+    async def add_security_headers(request, call_next):
+        response = await call_next(request)
+        # Do not override Vercel/frontend headers; these apply to backend API responses only.
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin")
+        if request.url.scheme == "https" or os.getenv("RENDER"):
+            response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
+        response.headers.setdefault("Content-Security-Policy", _csp_for_backend())
+        return response
 
     app.include_router(sessions.router)
     app.include_router(documents.router)

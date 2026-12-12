@@ -17,7 +17,10 @@ async function request(path, options = {}) {
   const body = isJson ? await res.json() : await res.text()
   if (!res.ok) {
     const message = typeof body === 'object' && body?.detail ? body.detail : `Request failed (${res.status})`
-    throw new Error(message)
+    const err = new Error(message)
+    err.status = res.status
+    err.detail = typeof body === 'object' ? body?.detail : null
+    throw err
   }
   return body
 }
