@@ -47,6 +47,9 @@ export default function EvidenceMasteryPane({
   uploadingPdf,
 }) {
   const activeCitation = evaluation?.citation || currentQuestion?.citation
+  // #region agent log
+  fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'A-B-C',location:'EvidenceMasteryPane.jsx:render',message:'map inputs before render',data:{documentsIsArray:Array.isArray(documents),documentsType:documents===null?'null':typeof documents,documentsLen:documents?.length??null,masteryIsArray:Array.isArray(mastery),masteryType:mastery===null?'null':typeof mastery,masteryLen:mastery?.length??null,attemptsIsArray:Array.isArray(attempts),attemptsType:attempts===null?'null':typeof attempts,attemptsHasSlice:typeof attempts?.slice==='function',attemptsLen:attempts?.length??null},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
 
   return (
     <aside className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">

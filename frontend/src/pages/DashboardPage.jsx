@@ -11,6 +11,9 @@ export default function DashboardPage({ onOpenSession, onNavigate }) {
   useEffect(() => {
     Promise.all([api.getDashboardOverview(), api.listSessions()])
       .then(([ov, sess]) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'D',location:'DashboardPage.jsx:load',message:'dashboard payloads',data:{sessionsType:sess===null?'null':Array.isArray(sess)?'array':typeof sess,sessionsKeys:sess&&typeof sess==='object'?Object.keys(sess).slice(0,12):null,topConceptsType:ov?.top_concepts===null?'null':Array.isArray(ov?.top_concepts)?'array':typeof ov?.top_concepts,statusBreakdownType:ov?.status_breakdown===null?'null':typeof ov?.status_breakdown},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
         setOverview(ov)
         setSessions(sess)
       })
@@ -130,7 +133,7 @@ export default function DashboardPage({ onOpenSession, onNavigate }) {
             <div className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
               <BookOpen className="h-3.5 w-3.5" /> Weakest / Tracked Concepts
             </div>
-            {!overview?.top_concepts?.length ? (
+            {!overview?.top_concepts || !Array.isArray(overview.top_concepts) || overview.top_concepts.length === 0 ? (
               <p className="text-xs text-slate-500">No concept evaluations recorded yet.</p>
             ) : (
               overview.top_concepts.map((c) => (

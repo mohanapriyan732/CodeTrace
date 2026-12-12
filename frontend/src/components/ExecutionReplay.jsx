@@ -22,6 +22,9 @@ export default function ExecutionReplay({ activeSessionId = null }) {
     api
       .listReplayScenarios()
       .then((list) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'G',location:'ExecutionReplay.jsx:scenarios',message:'replay scenario list',data:{listIsArray:Array.isArray(list),listType:list===null?'null':typeof list,listKeys:list&&typeof list==='object'&&!Array.isArray(list)?Object.keys(list).slice(0,8):null},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
         setScenarios(list)
         if (list.length > 0) loadScenario(list[0].scenario_id)
       })
@@ -33,6 +36,9 @@ export default function ExecutionReplay({ activeSessionId = null }) {
     setError('')
     try {
       const data = await api.getReplayScenario(id)
+      // #region agent log
+      fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'G',location:'ExecutionReplay.jsx:loadScenario',message:'replay trace shapes',data:{codeLinesIsArray:Array.isArray(data?.code_lines),codeLinesType:data?.code_lines===null?'null':typeof data?.code_lines,stepsIsArray:Array.isArray(data?.steps),firstBeforeType:data?.steps?.[0]?.variables_before===null?'null':Array.isArray(data?.steps?.[0]?.variables_before)?'array':typeof data?.steps?.[0]?.variables_before,firstAfterType:data?.steps?.[0]?.variables_after===null?'null':Array.isArray(data?.steps?.[0]?.variables_after)?'array':typeof data?.steps?.[0]?.variables_after},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
       setSelectedId(id)
       setTrace(data)
       setStepIndex(0)

@@ -33,6 +33,9 @@ export default function VivaInteractionPane({
   onRequestHint,
 }) {
   const statusStyle = evaluation ? STATUS_STYLES[evaluation.status] : null
+  // #region agent log
+  if (evaluation) fetch('http://127.0.0.1:7366/ingest/ddc79d7a-acf2-402f-849c-3728ca4303f5',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'00a8c2'},body:JSON.stringify({sessionId:'00a8c2',hypothesisId:'F',location:'VivaInteractionPane.jsx:render',message:'reasoning_checks shape',data:{checksIsArray:Array.isArray(evaluation.reasoning_checks),checksType:evaluation.reasoning_checks===null?'null':typeof evaluation.reasoning_checks,checksLen:evaluation.reasoning_checks?.length??null,checksCtor:evaluation.reasoning_checks?.constructor?.name??null},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
