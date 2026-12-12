@@ -5,7 +5,7 @@ const LOCAL_API_BASE =
 
 const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.PROD ? '' : LOCAL_API_BASE)
+  LOCAL_API_BASE
 ).replace(/\/$/, '')
 
 async function request(path, options = {}) {
