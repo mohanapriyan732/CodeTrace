@@ -23,17 +23,6 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  getDemoAccessStatus: () => request('/api/demo/access-status'),
-  submitDemoAccess: (code) =>
-    request('/api/demo/access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
-    }),
-  logoutDemoAccess: () =>
-    request('/api/demo/logout', {
-      method: 'POST',
-    }),
   health: () => request('/health'),
   getDashboardOverview: () => request('/api/dashboard/overview'),
   listSessions: () => request('/api/sessions'),

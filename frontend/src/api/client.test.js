@@ -16,23 +16,4 @@ describe('frontend API client', () => {
 
     await expect(api.generateViva('session-1', {})).rejects.toThrow('Code submission changed.')
   })
-
-  it('includes cookies and JSON payloads for demo access', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ({ authenticated: true }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(api.submitDemoAccess('judge-code')).resolves.toEqual({ authenticated: true })
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/demo/access'),
-      expect.objectContaining({
-        credentials: 'include',
-        method: 'POST',
-      }),
-    )
-  })
 })
