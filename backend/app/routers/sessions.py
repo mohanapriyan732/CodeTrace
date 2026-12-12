@@ -5,6 +5,7 @@ from app.db import Database
 from app.deps import get_db
 from app.schemas import (
     CodeSubmitResponse,
+    DashboardOverviewResponse,
     SessionCreate,
     SessionDetailResponse,
     SessionResponse,
@@ -97,7 +98,7 @@ def get_session_mastery(session_id: str, request: Request, db: Database = Depend
     }
 
 
-@router.get("/dashboard/overview")
+@router.get("/dashboard/overview", response_model=DashboardOverviewResponse)
 def dashboard_overview(request: Request, db: Database = Depends(get_db)):
     owner_id = get_owner_id(request)
     return db.get_dashboard_overview(owner_id=owner_id)

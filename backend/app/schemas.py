@@ -270,6 +270,16 @@ class ReplayScenarioResponse(BaseModel):
     steps: list[LLMReplayStep]
 
 
+class DashboardOverviewResponse(BaseModel):
+    total_sessions: int
+    total_documents: int
+    total_questions: int
+    total_attempts: int
+    status_breakdown: dict[str, int]
+    average_mastery: float | None
+    top_concepts: list[dict]
+
+
 class ReplayAnalyzeRequest(BaseModel):
     session_id: str
     language: Language | None = None

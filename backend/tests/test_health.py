@@ -28,13 +28,7 @@ def test_production_config_requires_explicit_security_values(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_optional_demo_access_gate(monkeypatch):
-    monkeypatch.setenv("DEMO_ACCESS_CODE", "judge-code")
-    get_settings.cache_clear()
-
-
-def test_session_owner_cookie_isolates_sessions(tmp_path, monkeypatch):
-    monkeypatch.delenv("DEMO_ACCESS_CODE", raising=False)
+def test_session_owner_cookie_isolates_sessions(tmp_path):
     get_settings.cache_clear()
     from app.db import Database
     from app.deps import get_db
@@ -61,3 +55,78 @@ def test_session_owner_cookie_isolates_sessions(tmp_path, monkeypatch):
     assert sid_a not in [item["id"] for item in client_b.get("/api/sessions").json()]
 
     get_settings.cache_clear()
+
+
+def test_cors_headers_for_allowed_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://codetrace-frontend-one.vercel.app")
+    get_settings.cache_clear()
+    try:
+        test_app = create_app()
+        client = TestClient(test_app)
+        resp = client.get(
+            "/health",
+            headers={"Origin": "https://codetrace-frontend-one.vercel.app"},
+        )
+        assert resp.status_code == 200
+        assert (
+            resp.headers.get("access-control-allow-origin")
+            == "https://codetrace-frontend-one.vercel.app"
+        )
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cors_headers_absent_for_disallowed_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://other-domain.example.com")
+    get_settings.cache_clear()
+    try:
+        test_app = create_app()
+        client = TestClient(test_app)
+        resp = client.get(
+            "/health",
+            headers={"Origin": "https://codetrace-frontend-one.vercel.app"},
+        )
+        assert resp.status_code == 200
+        assert "access-control-allow-origin" not in resp.headers
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cors_options_preflight_for_allowed_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://codetrace-frontend-one.vercel.app")
+    get_settings.cache_clear()
+    try:
+        test_app = create_app()
+        client = TestClient(test_app)
+        resp = client.options(
+            "/api/sessions",
+            headers={
+                "Origin": "https://codetrace-frontend-one.vercel.app",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert resp.status_code == 200
+        assert (
+            resp.headers.get("access-control-allow-origin")
+            == "https://codetrace-frontend-one.vercel.app"
+        )
+        assert resp.headers.get("access-control-allow-methods") is not None
+        assert "OPTIONS" in resp.headers.get("access-control-allow-methods", "")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cors_allows_credentials_with_explicit_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://codetrace-frontend-one.vercel.app")
+    get_settings.cache_clear()
+    try:
+        test_app = create_app()
+        client = TestClient(test_app)
+        resp = client.get(
+            "/health",
+            headers={"Origin": "https://codetrace-frontend-one.vercel.app"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers.get("access-control-allow-credentials") == "true"
+    finally:
+        get_settings.cache_clear()

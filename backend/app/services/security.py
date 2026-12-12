@@ -95,12 +95,16 @@ def get_owner_id(request: Request, response: object | None = None) -> str:
         return owner_id
     owner_id = str(uuid.uuid4())
     if response is not None:
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto") == "https"
+        )
         response.set_cookie(
             "codetrace_owner_id",
             owner_id,
             httponly=True,
-            secure=request.url.scheme == "https",
-            samesite="lax",
+            secure=is_https,
+            samesite="none" if is_https else "lax",
             max_age=7 * 24 * 60 * 60,
             path="/",
         )

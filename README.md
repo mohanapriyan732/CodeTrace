@@ -86,10 +86,6 @@ To disable a provider, leave its API-key variable empty. To change provider
 priority, update `AI_PROVIDER_ORDER`. The existing Gemini embedding model is
 not changed by fallback configuration.
 
-For a public judging deployment, set `ENVIRONMENT=production`,
-`DEMO_ACCESS_CODE` to a judge-only value, and list the exact Vercel frontend
-origin in `ALLOWED_ORIGINS`. The demo access code is read only by the backend
-and must never be placed in `VITE_*` environment variables.
 
 For the frontend, create `frontend/.env` if your backend is not on `http://localhost:8000`:
 

@@ -31,7 +31,6 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 30
     request_timeout_seconds: int = 30
     environment: str = "development"
-    demo_access_code: str = ""
 
     @property
     def origins_list(self) -> list[str]:
