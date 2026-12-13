@@ -181,6 +181,32 @@ describe('StudyPage topic-map recovery', () => {
     expect(container.textContent).toContain('Photosynthesis')
   })
 
+  it('recovers from topic_status=missing even when the topics document list is empty', async () => {
+    api.getSessionDetail.mockResolvedValue({ ...sessionDetail, documents: missingTopicsResponse.documents })
+    api.getStudyTopics.mockResolvedValue({ ...missingTopicsResponse, documents: [] })
+    api.refreshStudyTopics.mockResolvedValue(recoveredTopicsResponse)
+
+    render(<StudyPage sessionId="s1" />)
+    await flush()
+
+    expect(api.refreshStudyTopics).toHaveBeenCalledTimes(1)
+    expect(api.refreshStudyTopics).toHaveBeenCalledWith('s1')
+    expect(container.textContent).toContain('Photosynthesis')
+  })
+
+  it('does not run two initial loads under StrictMode', async () => {
+    render(
+      <React.StrictMode>
+        <StudyPage sessionId="s1" />
+      </React.StrictMode>,
+    )
+    await flush()
+
+    expect(api.getSessionDetail).toHaveBeenCalledTimes(1)
+    expect(api.getStudyTopics).toHaveBeenCalledTimes(1)
+    expect(api.getStudyReviews).toHaveBeenCalledTimes(1)
+  })
+
   it('does not auto-refresh when the material already has topics', async () => {
     api.getStudyTopics.mockResolvedValue(recoveredTopicsResponse)
 

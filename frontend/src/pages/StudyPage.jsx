@@ -202,6 +202,9 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   // 'idle' | 'extracting' | 'failed' — drives the topic-map recovery UI.
   const [topicRecovery, setTopicRecovery] = useState('idle')
   const autoRecoveryAttempted = useRef(new Set())
+  // React StrictMode (development) runs effects twice. Without this guard two
+  // loads race, and a late empty response can overwrite recovered topics.
+  const loadInFlight = useRef(false)
 
   const reloadMaterial = async () => {
     const [tops, det] = await Promise.all([api.getStudyTopics(sessionId), api.getSessionDetail(sessionId)])
@@ -212,10 +215,14 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
 
   // A material that exists but has no topic map is recovered (once) from the
   // stored chunks, so revisits and refreshes never require re-uploading.
-  const ensureTopicsReady = useCallback(async (tops) => {
+  const ensureTopicsReady = useCallback(async (tops, det = null) => {
     if (!tops) return tops
-    const docs = tops.documents || []
-    if (!docs.length || (tops.topics || []).length > 0) return tops
+    const docs = (tops.documents?.length ? tops.documents : det?.documents) || []
+    const hasTopics = (tops.topics || []).length > 0
+    // `topic_status` is authoritative: a material can be missing its map even
+    // if a stale document listing temporarily looks empty.
+    const needsRecovery = tops.topic_status === 'missing' || (docs.length > 0 && !hasTopics)
+    if (!needsRecovery || hasTopics) return tops
     if (autoRecoveryAttempted.current.has(sessionId)) return tops
     autoRecoveryAttempted.current.add(sessionId)
     setTopicRecovery('extracting')
@@ -237,7 +244,8 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   }, [sessionId])
 
   const loadAll = useCallback(async () => {
-    if (!sessionId) return
+    if (!sessionId || loadInFlight.current) return
+    loadInFlight.current = true
     try {
       const [det, tops, revs] = await Promise.all([
         api.getSessionDetail(sessionId),
@@ -249,13 +257,15 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
       setReviews(revs)
       setLanguage(det.session.feedback_language || 'en')
       setError('')
-      await ensureTopicsReady(tops)
+      await ensureTopicsReady(tops, det)
     } catch (err) {
       if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
         onInvalidSession?.()
         return
       }
       setError(err.message)
+    } finally {
+      loadInFlight.current = false
     }
   }, [sessionId, onInvalidSession, ensureTopicsReady])
 
