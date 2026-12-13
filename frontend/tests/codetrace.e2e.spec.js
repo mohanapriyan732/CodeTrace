@@ -117,6 +117,33 @@ test('landing brand, theme switch, mobile navigation and responsive layout', asy
   await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('quick start forwards uploads and sample topics into setup', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'தமிழ் இலக்கியம் (Study Mode)' }).click()
+  await expect(page).toHaveURL(/\/setup$/)
+  await expect(page.getByPlaceholder('e.g. Database Management Systems')).toHaveValue('தமிழ் இலக்கியம்')
+  await expect(page.getByPlaceholder('e.g. SQL Joins / React Hooks')).toHaveValue('தமிழ் இலக்கியம்')
+  await expect(page.getByRole('button', { name: /^Tamil/ })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Binary Search (C++ Viva)' }).click()
+  await expect(page.getByPlaceholder('e.g. Database Management Systems')).toHaveValue('Data Structures & Algorithms')
+  await expect(page.getByPlaceholder('e.g. SQL Joins / React Hooks')).toHaveValue('Binary Search')
+  await expect(page.getByRole('combobox', { name: 'Programming Language' })).toHaveValue('cpp')
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'OS Deadlocks (PDF Notes)' }).click()
+  await expect(page.getByPlaceholder('e.g. Database Management Systems')).toHaveValue('Operating Systems')
+  await expect(page.getByPlaceholder('e.g. SQL Joins / React Hooks')).toHaveValue('OS Deadlocks')
+
+  await page.goto('/')
+  await page.locator('input[type="file"]').setInputFiles(samplePdf)
+  await expect(page).toHaveURL(/\/setup$/)
+  await expect(page.getByText(/Selected: demo_dsa_binary_search_notes\.pdf/)).toBeVisible()
+})
+
 test('hero emblem supports pointer drag with 3D parallax and springs back', async ({ page }) => {
   await page.goto('/')
   const logo = page.locator('[data-variant="icon"][data-interactive="true"]')

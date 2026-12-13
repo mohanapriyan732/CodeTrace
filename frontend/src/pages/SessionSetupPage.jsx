@@ -13,12 +13,12 @@ const LANGUAGE_OPTIONS = [
   { value: 'typescript', label: 'TypeScript' },
 ]
 
-export default function SessionSetupPage({ onSessionReady, onStudyReady }) {
-  const [subject, setSubject] = useState('')
-  const [assignment, setAssignment] = useState('')
-  const [programmingLanguage, setProgrammingLanguage] = useState('')
-  const [feedbackLanguage, setFeedbackLanguage] = useState('en')
-  const [pdfFile, setPdfFile] = useState(null)
+export default function SessionSetupPage({ onSessionReady, onStudyReady, initialPrefill = null }) {
+  const [subject, setSubject] = useState(initialPrefill?.subject || '')
+  const [assignment, setAssignment] = useState(initialPrefill?.assignment || '')
+  const [programmingLanguage, setProgrammingLanguage] = useState(initialPrefill?.programmingLanguage || '')
+  const [feedbackLanguage, setFeedbackLanguage] = useState(initialPrefill?.feedbackLanguage || 'en')
+  const [pdfFile, setPdfFile] = useState(initialPrefill?.file || null)
   const [submitting, setSubmitting] = useState(false)
   const [savingMeta, setSavingMeta] = useState(false)
   const [error, setError] = useState('')
@@ -135,7 +135,7 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady }) {
           <label className="block text-xs font-medium text-slate-300">Preferred viva & feedback language</label>
           <div className="grid grid-cols-2 gap-3">
             {[{ id: 'en', label: 'English', sub: 'Standard technical viva' }, { id: 'ta', label: 'Tamil', sub: 'Questions & hints in Tamil' }].map((opt) => (
-              <button key={opt.id} type="button" onClick={() => setFeedbackLanguage(opt.id)} className={`rounded-xl border p-3 text-left transition ${feedbackLanguage === opt.id ? 'border-teal-500 bg-teal-500/10 text-teal-200' : 'border-charcoal-700 bg-charcoal-950 text-slate-300 hover:border-charcoal-600'}`}>
+              <button key={opt.id} type="button" onClick={() => setFeedbackLanguage(opt.id)} aria-pressed={feedbackLanguage === opt.id} className={`rounded-xl border p-3 text-left transition ${feedbackLanguage === opt.id ? 'border-teal-500 bg-teal-500/10 text-teal-200' : 'border-charcoal-700 bg-charcoal-950 text-slate-300 hover:border-charcoal-600'}`}>
                 <div className="text-sm font-semibold">{opt.label}</div>
                 <div className="text-[11px] text-slate-400">{opt.sub}</div>
               </button>

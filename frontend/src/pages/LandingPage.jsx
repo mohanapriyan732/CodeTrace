@@ -1,5 +1,32 @@
+import { useRef, useState } from 'react'
 import { ArrowRight, BarChart3, BookCheck, Code2, Play, ShieldCheck, Sparkles, Upload } from 'lucide-react'
 import NoevantaLogo from '../components/NoevantaLogo'
+
+const SAMPLE_TOPICS = [
+  {
+    label: 'Binary Search (C++ Viva)',
+    prefill: {
+      subject: 'Data Structures & Algorithms',
+      assignment: 'Binary Search',
+      programmingLanguage: 'cpp',
+    },
+  },
+  {
+    label: 'OS Deadlocks (PDF Notes)',
+    prefill: {
+      subject: 'Operating Systems',
+      assignment: 'OS Deadlocks',
+    },
+  },
+  {
+    label: 'தமிழ் இலக்கியம் (Study Mode)',
+    prefill: {
+      subject: 'தமிழ் இலக்கியம்',
+      assignment: 'தமிழ் இலக்கியம்',
+      feedbackLanguage: 'ta',
+    },
+  },
+]
 
 const JOURNEY_STEPS = [
   {
@@ -48,10 +75,32 @@ const PILLARS = [
 ]
 
 export default function LandingPage({ onNavigate, activeSessionId = null }) {
+  const fileInputRef = useRef(null)
+  const [dragActive, setDragActive] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+
+  const forwardFile = (file) => {
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setUploadError('Only PDF files can be uploaded here. Text and code can be added inside Study Mode.')
+      return
+    }
+    setUploadError('')
+    onNavigate('setup', { prefill: { file } })
+  }
+
+  const handleDrop = (event) => {
+    event.preventDefault()
+    setDragActive(false)
+    forwardFile(event.dataTransfer.files?.[0])
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-10 px-4 pb-12 pt-4 sm:px-6 lg:pb-14 lg:pt-6">
-      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
+      <section className="relative isolate">
+        <div aria-hidden="true" className="nv-hero-grid absolute inset-0 -z-10" />
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="flex flex-col justify-between space-y-4 lg:col-span-7">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-3">
               <div className="nv-enter nv-delay-1 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-300">
@@ -100,10 +149,79 @@ export default function LandingPage({ onNavigate, activeSessionId = null }) {
               View Mastery Dashboard
             </button>
           </div>
+
+          {/* Quick start: forwards into the existing setup/upload flow */}
+          <div className="nv-enter nv-delay-5 mt-6 rounded-xl border border-charcoal-700 bg-charcoal-900/90 p-5 shadow-1 backdrop-blur-sm lg:mt-8">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-100">Quick start</h2>
+              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+                Study or viva
+              </span>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(event) => {
+                forwardFile(event.target.files?.[0])
+                event.target.value = ''
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(event) => {
+                event.preventDefault()
+                setDragActive(true)
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDrop}
+              className={`flex w-full items-center gap-3 rounded-lg border border-dashed p-4 text-left transition ${
+                dragActive
+                  ? 'border-teal-500 bg-teal-500/10'
+                  : 'border-charcoal-600 hover:border-teal-500/60 hover:bg-charcoal-850/60'
+              }`}
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/30 bg-teal-500/10 text-teal-300">
+                <Upload className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-slate-100">
+                  Drop a PDF to start
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-400">
+                  PDF study notes • Verified citations
+                </span>
+              </span>
+            </button>
+            {uploadError ? (
+              <p role="alert" className="mt-2 text-xs text-rose-300">
+                {uploadError}
+              </p>
+            ) : null}
+
+            <div className="mt-4">
+              <p className="text-xs text-slate-400">Or test instantly with a sample topic:</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {SAMPLE_TOPICS.map(({ label, prefill }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => onNavigate('setup', { prefill })}
+                    className="rounded-full border border-charcoal-700 bg-charcoal-850 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:-translate-y-px hover:border-teal-500/40 hover:bg-teal-500/10 hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 active:translate-y-0"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Learning overview */}
-        <div className="nv-enter-scale nv-delay-2 lg:col-span-5">
+        <div className="nv-enter-scale nv-delay-2 flex flex-col justify-center lg:col-span-5">
           <div className="nv-hover-lift rounded-xl border border-charcoal-700 bg-charcoal-900 p-5 shadow-1">
             <div className="border-b border-charcoal-700 pb-3">
               <h2 className="text-sm font-semibold text-slate-100">Noevanta Learning Overview</h2>
@@ -137,6 +255,7 @@ export default function LandingPage({ onNavigate, activeSessionId = null }) {
               ))}
             </ol>
           </div>
+        </div>
         </div>
       </section>
 

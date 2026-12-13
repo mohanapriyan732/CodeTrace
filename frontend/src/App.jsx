@@ -25,6 +25,7 @@ export default function App() {
   // always renders the landing page; a stored session is advertised separately
   // so visitors explicitly choose to continue it.
   const [route, setRoute] = useState(() => currentLocation().route)
+  const [setupPrefill, setSetupPrefill] = useState(null)
   const [activeSessionId, setActiveSessionId] = useState(() => {
     const location = currentLocation()
     if (location.route === 'workspace' || location.route === 'study') return location.sessionId
@@ -50,6 +51,7 @@ export default function App() {
       }
 
       setRoute(targetRoute)
+      setSetupPrefill(targetRoute === 'setup' && options.prefill ? options.prefill : null)
       if (targetRoute === 'workspace' || targetRoute === 'study') {
         setActiveSessionId(targetSessionId)
       }
@@ -128,7 +130,11 @@ export default function App() {
           </ErrorBoundary>
         ) : null}
         {route === 'setup' || (route === 'study' && !activeSessionId) ? (
-          <SessionSetupPage onSessionReady={handleOpenSession} onStudyReady={handleOpenStudy} />
+          <SessionSetupPage
+            onSessionReady={handleOpenSession}
+            onStudyReady={handleOpenStudy}
+            initialPrefill={setupPrefill}
+          />
         ) : null}
         {route === 'workspace' && activeSessionId ? (
           <ErrorBoundary>

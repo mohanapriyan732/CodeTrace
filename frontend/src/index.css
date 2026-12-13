@@ -196,6 +196,14 @@
   }
 }
 
+.nv-hero-grid {
+  pointer-events: none;
+  background-image: radial-gradient(rgb(var(--legacy-border-strong) / 0.38) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(to bottom, black 0%, black 65%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 65%, transparent 100%);
+}
+
 .monaco-line-highlight {
   background: rgb(82 121 216 / 0.18) !important;
   border-left: 3px solid #5279d8;
