@@ -9,6 +9,8 @@ import WorkspacePage from './pages/WorkspacePage'
 import ErrorBoundary from './components/ErrorBoundary'
 import { STORAGE_KEY, normalizePath, pathForRoute, routeFromPath } from './routing'
 
+const SESSION_NOTICE_KEY = 'noevanta_session_notice_dismissed'
+
 function readStoredSessionId() {
   if (typeof window === 'undefined') return null
   return window.localStorage.getItem(STORAGE_KEY) || null
@@ -31,6 +33,10 @@ export default function App() {
     const location = currentLocation()
     if (location.route === 'workspace' || location.route === 'study') return location.sessionId
     return readStoredSessionId()
+  })
+  const [showSessionNotice, setShowSessionNotice] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return window.localStorage.getItem(SESSION_NOTICE_KEY) !== '1'
   })
 
   useEffect(() => {
@@ -177,6 +183,36 @@ export default function App() {
           </ErrorBoundary>
         ) : null}
       </main>
+
+      {showSessionNotice ? (
+        <div role="note" className="border-t border-charcoal-700 bg-charcoal-900/95 px-4 py-3 text-[11px] leading-relaxed text-slate-400 sm:px-6">
+          <div className="mx-auto flex max-w-[1440px] items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p>
+                Your study sessions are linked to this browser. Clearing cookies or site data can
+                permanently hide earlier sessions. Keep using the same browser and avoid clearing
+                site data. Secure account recovery is not available yet.
+              </p>
+              <p lang="ta">
+                உங்கள் படிப்பு அமர்வுகள் இந்த உலாவியுடன் இணைக்கப்பட்டுள்ளன. குக்கீகள் அல்லது தளத்
+                தரவை அழித்தால் முந்தைய அமர்வுகள் நிரந்தரமாக மறைந்துவிடும். அதே உலாவியைப்
+                பயன்படுத்தி, தளத் தரவை அழிக்க வேண்டாம். பாதுகாப்பான கணக்கு மீட்பு இன்னும்
+                கிடைக்கவில்லை.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined') window.localStorage.setItem(SESSION_NOTICE_KEY, '1')
+                setShowSessionNotice(false)
+              }}
+              className="shrink-0 rounded-md border border-charcoal-700 px-2 py-1 font-medium text-slate-300 hover:border-teal-500/40 hover:text-teal-300"
+            >
+              Dismiss / மூடு
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

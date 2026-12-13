@@ -11,22 +11,33 @@ import {
 } from 'lucide-react'
 import NoevantaLogo from './NoevantaLogo'
 import ThemeToggle from './ThemeToggle'
+import { getNavCopy } from '../uiCopy'
+
+const UI_LANGUAGE_KEY = 'noevanta_ui_language'
 
 export default function Navbar({ route, onNavigate, activeSessionId }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [uiLanguage, setUiLanguage] = useState(() =>
+    typeof window === 'undefined' ? 'en' : window.localStorage.getItem(UI_LANGUAGE_KEY) || 'en',
+  )
   const menuRef = useRef(null)
   const buttonRef = useRef(null)
+  const copy = getNavCopy(uiLanguage)
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') window.localStorage.setItem(UI_LANGUAGE_KEY, uiLanguage)
+  }, [uiLanguage])
 
   const navItems = [
-    { id: 'landing', label: 'Home', icon: Terminal },
-    { id: 'study', label: 'Study Mode', icon: BookOpenCheck },
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'setup', label: 'New Material', icon: PlusCircle },
-    { id: 'replay', label: 'Execution Replay', icon: Play },
+    { id: 'landing', label: copy.home, icon: Terminal },
+    { id: 'study', label: copy.study, icon: BookOpenCheck },
+    { id: 'dashboard', label: copy.dashboard, icon: LayoutDashboard },
+    { id: 'setup', label: copy.setup, icon: PlusCircle },
+    { id: 'replay', label: copy.replay, icon: Play },
   ]
 
   if (activeSessionId) {
-    navItems.splice(2, 0, { id: 'workspace', label: 'Programming Viva', icon: Code2 })
+    navItems.splice(2, 0, { id: 'workspace', label: copy.viva, icon: Code2 })
   }
 
   // A route change always dismisses the mobile panel.
@@ -98,6 +109,16 @@ export default function Navbar({ route, onNavigate, activeSessionId }) {
                 )
               })}
             </nav>
+
+            <button
+              type="button"
+              onClick={() => setUiLanguage((current) => (current === 'en' ? 'ta' : 'en'))}
+              aria-label={copy.languageLabel}
+              title={copy.languageLabel}
+              className="inline-flex h-9 items-center rounded-md border border-charcoal-700 bg-charcoal-850 px-2 text-[11px] font-semibold text-slate-300 transition-colors hover:border-teal-500/40 hover:text-teal-300"
+            >
+              {uiLanguage === 'en' ? 'தமிழ்' : 'EN'}
+            </button>
 
             <ThemeToggle />
 
