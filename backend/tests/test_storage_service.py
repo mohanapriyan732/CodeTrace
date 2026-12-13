@@ -79,4 +79,55 @@ def test_supabase_storage_does_not_leak_key_on_failure():
     with pytest.raises(StorageError) as exc:
         storage.put("users/u1/materials/m1/notes.pdf", b"data", "application/pdf")
     assert "server-secret" not in str(exc.value)
-    assert "403" in str(exc.value)
+    assert "denied" in str(exc.value).lower()
+    assert exc.value.status_code == 403
+    assert exc.value.code == "permission"
+
+
+def test_storage_404_distinguishes_missing_bucket_from_bad_endpoint():
+    def missing_bucket(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(404, json={"message": "not found"})
+        return httpx.Response(404, json={"message": "bucket not found"})
+
+    storage = SupabaseStorage(
+        url="https://example.supabase.co",
+        service_role_key="server-secret",
+        bucket="noevanta-materials",
+        client=httpx.Client(transport=httpx.MockTransport(missing_bucket)),
+    )
+    with pytest.raises(StorageError) as exc:
+        storage.put("users/u1/materials/m1/notes.pdf", b"data", "application/pdf")
+    assert exc.value.code == "bucket-not-found"
+    assert "noevanta-materials" in str(exc.value)
+
+    def existing_bucket(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(404, json={"message": "not found"})
+        return httpx.Response(200, json={"name": "noevanta-materials"})
+
+    storage = SupabaseStorage(
+        url="https://example.supabase.co",
+        service_role_key="server-secret",
+        bucket="noevanta-materials",
+        client=httpx.Client(transport=httpx.MockTransport(existing_bucket)),
+    )
+    with pytest.raises(StorageError) as exc:
+        storage.put("users/u1/materials/m1/notes.pdf", b"data", "application/pdf")
+    assert exc.value.code == "object-path-not-found"
+
+
+def test_storage_timeout_and_url_normalization():
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.TimeoutException("timed out", request=request)
+
+    storage = SupabaseStorage(
+        url="https://example.supabase.co/storage/v1/",
+        service_role_key="server-secret",
+        bucket="materials",
+        client=httpx.Client(transport=httpx.MockTransport(timeout)),
+    )
+    assert storage.base_url == "https://example.supabase.co"
+    with pytest.raises(StorageError) as exc:
+        storage.put("users/u1/materials/m1/notes.pdf", b"data", "application/pdf")
+    assert exc.value.code == "timeout"

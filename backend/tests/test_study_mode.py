@@ -9,6 +9,7 @@ from app.db import Database
 from app.deps import (
     get_db,
     get_rag_service,
+    get_storage_service,
     get_study_evaluator,
     get_study_generator,
     get_topic_service,
@@ -34,6 +35,7 @@ from app.schemas import (
 from app.services.gemini_client import GeminiClient
 from app.services.rag_service import RAGService
 from app.services.review_service import SpacedRepetitionService
+from app.services.storage_service import StorageError
 from app.services.study_evaluator import StudyEvaluatorService
 from app.services.study_generator import StudyGeneratorService, StudyGroundingError
 from app.services.topic_service import TopicExtractionService
@@ -88,9 +90,11 @@ class ScriptedAI:
         raise AssertionError(f"Unexpected schema {response_schema}")
 
 
-def _app(db: Database, *, rag=None, topics_ai=None, generator_ai=None, evaluator_ai=None):
+def _app(db: Database, *, rag=None, topics_ai=None, generator_ai=None, evaluator_ai=None, storage=None):
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
+    if storage is not None:
+        app.dependency_overrides[get_storage_service] = lambda: storage
     app.dependency_overrides[get_rag_service] = lambda: rag or RAGService(GeminiClient(api_key=""))
     app.dependency_overrides[get_topic_service] = lambda: TopicExtractionService(
         gemini_client=topics_ai or GeminiClient(api_key="")
@@ -573,6 +577,46 @@ def test_text_ingestion_deletion_and_ownership(tmp_path):
     assert other.delete(f"/api/sessions/{sid2}").status_code == 404
     assert client.delete(f"/api/sessions/{sid2}").status_code == 200
     assert client.get(f"/api/sessions/{sid2}").status_code == 404
+
+
+def test_paste_text_works_when_storage_is_unavailable_but_pdf_fails_clearly(tmp_path):
+    class FailingStorage:
+        backend = "supabase"
+        bucket = "noevanta-materials"
+
+        def put(self, *args, **kwargs):
+            raise StorageError("Supabase Storage could not be reached.", code="unavailable")
+
+        def delete(self, *args, **kwargs):
+            raise StorageError("Supabase Storage could not be reached.", code="unavailable")
+
+        def health(self):
+            return False
+
+    db = Database(db_path=str(tmp_path / "storage_failure.db"))
+    client = TestClient(_app(db, storage=FailingStorage()))
+    sid = _new_session(client)
+
+    text = (
+        "Photosynthesis converts light energy into chemical energy. "
+        "Chlorophyll absorbs light in the chloroplast, and the Calvin cycle uses ATP and NADPH."
+    )
+    pasted = client.post(
+        f"/api/sessions/{sid}/documents/text",
+        json={"title": "Pasted notes", "text": text},
+    )
+    assert pasted.status_code == 201, pasted.text
+
+    pdf = client.post(
+        f"/api/sessions/{sid}/documents",
+        files={"file": ("biology.pdf", _pdf_bytes(BIOLOGY_PAGES), "application/pdf")},
+    )
+    assert pdf.status_code == 503
+    assert "Storage is temporarily unavailable" in pdf.json()["detail"]
+
+    documents = client.get(f"/api/sessions/{sid}/documents").json()["documents"]
+    assert len(documents) == 1
+    assert documents[0]["source_type"] == "text"
 
 
 def test_spaced_repetition_schedule_is_stored(tmp_path):

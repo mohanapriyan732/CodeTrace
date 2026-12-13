@@ -8,9 +8,11 @@ transaction context. It deliberately contains no application business logic.
 
 from __future__ import annotations
 
+import contextvars
 import re
 import sqlite3
 import threading
+import time
 from collections import OrderedDict
 from typing import Any, Iterable
 
@@ -109,6 +111,38 @@ class PostgresCursor:
 _PRAGMA_TABLE_INFO = re.compile(r"^\s*PRAGMA\s+table_info\(([A-Za-z0-9_]+)\)", re.IGNORECASE)
 _JSON_EXTRACT = re.compile(r"json_extract\(\s*([A-Za-z0-9_.]+)\s*,\s*'\$\.([A-Za-z0-9_]+)'\s*\)", re.IGNORECASE)
 
+# Per-request database metrics. ContextVars are copied into the threadpool that
+# runs sync route handlers, so the dict created by the HTTP middleware is shared
+# with the database calls made for that request.
+_db_metrics: contextvars.ContextVar[dict[str, float] | None] = contextvars.ContextVar(
+    "db_metrics", default=None
+)
+
+
+def begin_db_metrics() -> contextvars.Token:
+    """Start collecting sanitized database timings for the current context."""
+    return _db_metrics.set({"queries": 0.0, "db_ms": 0.0, "pool_ms": 0.0})
+
+
+def end_db_metrics(token: contextvars.Token) -> dict[str, float]:
+    """Stop collecting and return the counters; safe even if no query ran."""
+    metrics = _db_metrics.get() or {"queries": 0.0, "db_ms": 0.0, "pool_ms": 0.0}
+    _db_metrics.reset(token)
+    return metrics
+
+
+def _record_query(elapsed_ms: float) -> None:
+    metrics = _db_metrics.get()
+    if metrics is not None:
+        metrics["queries"] += 1
+        metrics["db_ms"] += elapsed_ms
+
+
+def _record_pool_wait(elapsed_ms: float) -> None:
+    metrics = _db_metrics.get()
+    if metrics is not None:
+        metrics["pool_ms"] += elapsed_ms
+
 
 def translate_postgres_sql(sql: str) -> str:
     """Translate the small SQLite dialect surface used by this backend."""
@@ -124,22 +158,32 @@ class PostgresConnection:
     def execute(self, sql: str, params: Iterable[Any] = ()) -> PostgresCursor | NoopCursor:
         pragma = _PRAGMA_TABLE_INFO.match(sql)
         if pragma:
-            cursor = self._connection.execute(
-                """
-                SELECT column_name AS name
-                FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = %s
-                ORDER BY ordinal_position
-                """,
-                (pragma.group(1),),
-            )
+            started = time.perf_counter()
+            try:
+                cursor = self._connection.execute(
+                    """
+                    SELECT column_name AS name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = %s
+                    ORDER BY ordinal_position
+                    """,
+                    (pragma.group(1),),
+                )
+            finally:
+                _record_query((time.perf_counter() - started) * 1000)
             columns = [d.name for d in cursor.description]
             return PostgresCursor(cursor, columns)
 
         if sql.strip().upper().startswith("PRAGMA "):
             return NoopCursor()
 
-        cursor = self._connection.execute(translate_postgres_sql(sql), tuple(params) if params else None)
+        started = time.perf_counter()
+        try:
+            cursor = self._connection.execute(
+                translate_postgres_sql(sql), tuple(params) if params else None
+            )
+        finally:
+            _record_query((time.perf_counter() - started) * 1000)
         columns = [d.name for d in cursor.description] if cursor.description else []
         return PostgresCursor(cursor, columns)
 
@@ -199,6 +243,7 @@ class PostgresBackend:
 
         class _Context:
             def __enter__(self_inner):
+                pool_started = time.perf_counter()
                 try:
                     self_inner._ctx = backend._get_pool().connection()
                     raw = self_inner._ctx.__enter__()
@@ -208,6 +253,8 @@ class PostgresBackend:
                     raise DatabaseConnectionError(
                         "Could not acquire a PostgreSQL connection. The database may be unavailable."
                     ) from exc
+                finally:
+                    _record_pool_wait((time.perf_counter() - pool_started) * 1000)
                 self_inner.conn = PostgresConnection(raw)
                 return self_inner.conn
 

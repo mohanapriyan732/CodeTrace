@@ -20,6 +20,7 @@ from app.schemas import (
     LLMReasoningCheck,
     ReviewItemResponse,
     ReviewRecordResponse,
+    SessionDetailResponse,
     SessionResponse,
     StudyQuestionResponse,
     VerifiedCitation,
@@ -38,6 +39,16 @@ def normalize_concept_tag(concept_tag: str) -> str:
 
 
 REVIEW_INTERVAL_DAYS = {1: 1, 2: 3, 3: 7}
+
+# Session rows plus the two derived counts the API exposes. Correlated scalar
+# subqueries keep the result to exactly one row per session on both SQLite and
+# PostgreSQL, so document/code counts cannot multiply each other.
+_SESSION_SELECT = """
+    SELECT s.*,
+        (SELECT COUNT(*) FROM documents d WHERE d.session_id = s.id) AS document_count,
+        (SELECT COUNT(*) FROM code_submissions c WHERE c.session_id = s.id) AS code_count
+    FROM sessions s
+"""
 
 
 class Database:
@@ -412,28 +423,107 @@ class Database:
     def get_session(self, session_id: str, owner_id: str | None = None) -> SessionResponse | None:
         with self.connect() as conn:
             if owner_id:
-                row = conn.execute("SELECT * FROM sessions WHERE id = ? AND owner_id = ?", (session_id, owner_id)).fetchone()
+                row = conn.execute(
+                    _SESSION_SELECT + " WHERE s.id = ? AND s.owner_id = ?",
+                    (session_id, owner_id),
+                ).fetchone()
             else:
-                row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+                row = conn.execute(
+                    _SESSION_SELECT + " WHERE s.id = ?",
+                    (session_id,),
+                ).fetchone()
             if not row:
                 return None
-            doc_count = conn.execute("SELECT COUNT(*) FROM documents WHERE session_id = ?", (session_id,)).fetchone()[0]
-            code_count = conn.execute("SELECT COUNT(*) FROM code_submissions WHERE session_id = ?", (session_id,)).fetchone()[0]
-        return self._row_to_session(row, doc_count, code_count)
+        return self._row_to_session(row, row["document_count"], row["code_count"])
 
     def list_sessions(self, owner_id: str | None = None) -> list[SessionResponse]:
         with self.connect() as conn:
             if owner_id:
-                rows = conn.execute("SELECT * FROM sessions WHERE owner_id = ? ORDER BY created_at DESC", (owner_id,)).fetchall()
+                rows = conn.execute(
+                    _SESSION_SELECT + " WHERE s.owner_id = ? ORDER BY s.created_at DESC",
+                    (owner_id,),
+                ).fetchall()
             else:
-                rows = conn.execute("SELECT * FROM sessions ORDER BY created_at DESC").fetchall()
-            result: list[SessionResponse] = []
-            for row in rows:
-                sid = row["id"]
-                doc_count = conn.execute("SELECT COUNT(*) FROM documents WHERE session_id = ?", (sid,)).fetchone()[0]
-                code_count = conn.execute("SELECT COUNT(*) FROM code_submissions WHERE session_id = ?", (sid,)).fetchone()[0]
-                result.append(self._row_to_session(row, doc_count, code_count))
-        return result
+                rows = conn.execute(
+                    _SESSION_SELECT + " ORDER BY s.created_at DESC"
+                ).fetchall()
+        return [
+            self._row_to_session(row, row["document_count"], row["code_count"])
+            for row in rows
+        ]
+
+    def get_session_detail(self, session_id: str, owner_id: str | None = None) -> SessionDetailResponse | None:
+        """Load a session and every derived record in one pooled connection.
+
+        The collections stay in separate statements so each keeps its existing
+        filtering/ordering; sharing one connection removes the repeated
+        acquisition overhead that the per-collection helpers used to add.
+        """
+        with self.connect() as conn:
+            if owner_id:
+                session_row = conn.execute(
+                    _SESSION_SELECT + " WHERE s.id = ? AND s.owner_id = ?",
+                    (session_id, owner_id),
+                ).fetchone()
+            else:
+                session_row = conn.execute(
+                    _SESSION_SELECT + " WHERE s.id = ?",
+                    (session_id,),
+                ).fetchone()
+            if not session_row:
+                return None
+
+            document_rows = conn.execute(
+                "SELECT id, session_id, filename, page_count, chunk_count, embedding_provider, source_type, created_at FROM documents WHERE session_id = ? ORDER BY created_at DESC",
+                (session_id,),
+            ).fetchall()
+            code_row = conn.execute(
+                "SELECT id, language, code, line_count, created_at FROM code_submissions WHERE session_id = ? ORDER BY created_at DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            question_rows = conn.execute(
+                "SELECT * FROM viva_questions WHERE session_id = ? ORDER BY created_at DESC",
+                (session_id,),
+            ).fetchall()
+            attempt_rows = conn.execute(
+                """
+                SELECT a.*, q.target_line, q.concept_tag, q.question
+                FROM answer_attempts a
+                JOIN viva_questions q ON a.question_id = q.id
+                WHERE a.session_id = ?
+                ORDER BY a.created_at DESC
+                """,
+                (session_id,),
+            ).fetchall()
+            mastery_rows = conn.execute(
+                """
+                SELECT * FROM concept_mastery
+                WHERE session_id = ?
+                ORDER BY mastery_score ASC, updated_at DESC
+                """,
+                (session_id,),
+            ).fetchall()
+
+        latest_code = None
+        if code_row:
+            code_text = code_row["code"]
+            latest_code = CodeSubmitResponse(
+                code_id=code_row["id"],
+                session_id=session_id,
+                language=code_row["language"],
+                line_count=code_row["line_count"],
+                numbered_preview=[f"{i + 1}: {ln}" for i, ln in enumerate(code_text.splitlines())],
+                created_at=datetime.fromisoformat(code_row["created_at"]),
+            )
+
+        return SessionDetailResponse(
+            session=self._row_to_session(session_row, session_row["document_count"], session_row["code_count"]),
+            documents=[dict(row) for row in document_rows],
+            latest_code=latest_code,
+            questions=self._questions_from_rows(question_rows),
+            attempts=self._attempts_from_rows(attempt_rows),
+            mastery=self._mastery_from_rows(mastery_rows),
+        )
 
     def update_session_detected_metadata(self, session_id: str, *, detected_subject: str | None, detected_assignment: str | None, detected_programming_languages: list[str], detected_concepts: list[str], detection_confidence: str | None) -> None:
         with self.connect() as conn:
@@ -1005,12 +1095,8 @@ class Database:
         data["citation"] = VerifiedCitation.model_validate_json(row["citation_json"])
         return data
 
-    def list_questions(self, session_id: str) -> list[VivaQuestionResponse]:
-        with self.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM viva_questions WHERE session_id = ? ORDER BY created_at DESC",
-                (session_id,),
-            ).fetchall()
+    @staticmethod
+    def _questions_from_rows(rows) -> list[VivaQuestionResponse]:
         return [
             VivaQuestionResponse(
                 question_id=r["id"],
@@ -1028,6 +1114,14 @@ class Database:
             )
             for r in rows
         ]
+
+    def list_questions(self, session_id: str) -> list[VivaQuestionResponse]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM viva_questions WHERE session_id = ? ORDER BY created_at DESC",
+                (session_id,),
+            ).fetchall()
+        return self._questions_from_rows(rows)
 
     def _apply_mastery(
         self,
@@ -1490,16 +1584,8 @@ class Database:
             ).fetchall()
         return [r["concept_tag"] for r in rows]
 
-    def get_mastery(self, session_id: str) -> list[ConceptMasteryItem]:
-        with self.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT * FROM concept_mastery
-                WHERE session_id = ?
-                ORDER BY mastery_score ASC, updated_at DESC
-                """,
-                (session_id,),
-            ).fetchall()
+    @staticmethod
+    def _mastery_from_rows(rows) -> list[ConceptMasteryItem]:
         return [
             ConceptMasteryItem(
                 concept_tag=r["concept_tag"],
@@ -1514,18 +1600,20 @@ class Database:
             for r in rows
         ]
 
-    def list_attempts(self, session_id: str) -> list[AttemptHistoryItem]:
+    def get_mastery(self, session_id: str) -> list[ConceptMasteryItem]:
         with self.connect() as conn:
             rows = conn.execute(
                 """
-                SELECT a.*, q.target_line, q.concept_tag, q.question
-                FROM answer_attempts a
-                JOIN viva_questions q ON a.question_id = q.id
-                WHERE a.session_id = ?
-                ORDER BY a.created_at DESC
+                SELECT * FROM concept_mastery
+                WHERE session_id = ?
+                ORDER BY mastery_score ASC, updated_at DESC
                 """,
                 (session_id,),
             ).fetchall()
+        return self._mastery_from_rows(rows)
+
+    @staticmethod
+    def _attempts_from_rows(rows) -> list[AttemptHistoryItem]:
         return [
             AttemptHistoryItem(
                 attempt_id=r["id"],
@@ -1544,122 +1632,102 @@ class Database:
             for r in rows
         ]
 
-    def get_dashboard_overview(self, owner_id: str | None = None) -> dict:
+    def list_attempts(self, session_id: str) -> list[AttemptHistoryItem]:
         with self.connect() as conn:
-            if owner_id is None:
-                total_sessions = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-                total_documents = conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
-                total_questions = conn.execute("SELECT COUNT(*) FROM viva_questions").fetchone()[0]
-                total_attempts = conn.execute("SELECT COUNT(*) FROM answer_attempts").fetchone()[0]
-                mastered = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts WHERE status = 'MASTERED'"
-                ).fetchone()[0]
-                partial = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts WHERE status = 'PARTIAL'"
-                ).fetchone()[0]
-                misconception = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts WHERE status = 'MISCONCEPTION'"
-                ).fetchone()[0]
-                avg_row = conn.execute(
-                    "SELECT AVG(mastery_score) FROM concept_mastery"
-                ).fetchone()[0]
-            else:
-                total_sessions = conn.execute(
-                    "SELECT COUNT(*) FROM sessions WHERE owner_id = ?", (owner_id,)
-                ).fetchone()[0]
-                total_documents = conn.execute(
-                    "SELECT COUNT(*) FROM documents d JOIN sessions s ON s.id = d.session_id WHERE s.owner_id = ?",
-                    (owner_id,),
-                ).fetchone()[0]
-                total_questions = conn.execute(
-                    "SELECT COUNT(*) FROM viva_questions q JOIN sessions s ON s.id = q.session_id WHERE s.owner_id = ?",
-                    (owner_id,),
-                ).fetchone()[0]
-                total_attempts = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ?",
-                    (owner_id,),
-                ).fetchone()[0]
-                mastered = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MASTERED'",
-                    (owner_id,),
-                ).fetchone()[0]
-                partial = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'PARTIAL'",
-                    (owner_id,),
-                ).fetchone()[0]
-                misconception = conn.execute(
-                    "SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MISCONCEPTION'",
-                    (owner_id,),
-                ).fetchone()[0]
-                avg_row = conn.execute(
-                    "SELECT AVG(c.mastery_score) FROM concept_mastery c JOIN sessions s ON s.id = c.session_id WHERE s.owner_id = ?",
-                    (owner_id,),
-                ).fetchone()[0]
-            weak_rows = conn.execute(
+            rows = conn.execute(
                 """
+                SELECT a.*, q.target_line, q.concept_tag, q.question
+                FROM answer_attempts a
+                JOIN viva_questions q ON a.question_id = q.id
+                WHERE a.session_id = ?
+                ORDER BY a.created_at DESC
+                """,
+                (session_id,),
+            ).fetchall()
+        return self._attempts_from_rows(rows)
+
+    def get_dashboard_overview(self, owner_id: str | None = None) -> dict:
+        # One scalar-subquery statement returns every counter, so the endpoint
+        # makes a single round trip instead of one per metric. Scalar subqueries
+        # keep each count independent (no join multiplication) and stay portable
+        # between SQLite and PostgreSQL.
+        if owner_id is None:
+            counters_sql = """
+                SELECT
+                    (SELECT COUNT(*) FROM sessions) AS total_sessions,
+                    (SELECT COUNT(*) FROM documents) AS total_documents,
+                    (SELECT COUNT(*) FROM viva_questions) AS total_questions,
+                    (SELECT COUNT(*) FROM answer_attempts) AS total_attempts,
+                    (SELECT COUNT(*) FROM answer_attempts WHERE status = 'MASTERED') AS mastered,
+                    (SELECT COUNT(*) FROM answer_attempts WHERE status = 'PARTIAL') AS partial,
+                    (SELECT COUNT(*) FROM answer_attempts WHERE status = 'MISCONCEPTION') AS misconception,
+                    (SELECT AVG(mastery_score) FROM concept_mastery) AS avg_mastery,
+                    (SELECT COUNT(*) FROM study_attempts) AS total_study_attempts,
+                    (SELECT COUNT(*) FROM study_attempts WHERE status = 'MASTERED') AS study_mastered,
+                    (SELECT COUNT(*) FROM study_attempts WHERE status = 'PARTIAL') AS study_partial,
+                    (SELECT COUNT(*) FROM study_attempts WHERE status = 'MISCONCEPTION') AS study_misconception,
+                    (SELECT COUNT(*) FROM study_attempts WHERE repaired = 1) AS repaired_count
+            """
+            counters_params: tuple = ()
+            weak_sql = """
+                SELECT c.concept_tag, AVG(c.mastery_score) as avg_score, SUM(c.attempts_count) as total_attempts
+                FROM concept_mastery c
+                GROUP BY c.concept_tag
+                ORDER BY avg_score ASC
+                LIMIT 6
+            """
+            weak_params: tuple = ()
+        else:
+            counters_sql = """
+                SELECT
+                    (SELECT COUNT(*) FROM sessions s WHERE s.owner_id = ?) AS total_sessions,
+                    (SELECT COUNT(*) FROM documents d JOIN sessions s ON s.id = d.session_id WHERE s.owner_id = ?) AS total_documents,
+                    (SELECT COUNT(*) FROM viva_questions q JOIN sessions s ON s.id = q.session_id WHERE s.owner_id = ?) AS total_questions,
+                    (SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ?) AS total_attempts,
+                    (SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MASTERED') AS mastered,
+                    (SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'PARTIAL') AS partial,
+                    (SELECT COUNT(*) FROM answer_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MISCONCEPTION') AS misconception,
+                    (SELECT AVG(c.mastery_score) FROM concept_mastery c JOIN sessions s ON s.id = c.session_id WHERE s.owner_id = ?) AS avg_mastery,
+                    (SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ?) AS total_study_attempts,
+                    (SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MASTERED') AS study_mastered,
+                    (SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'PARTIAL') AS study_partial,
+                    (SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MISCONCEPTION') AS study_misconception,
+                    (SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.repaired = 1) AS repaired_count
+            """
+            counters_params = (owner_id,) * 13
+            weak_sql = """
                 SELECT c.concept_tag, AVG(c.mastery_score) as avg_score, SUM(c.attempts_count) as total_attempts
                 FROM concept_mastery c
                 JOIN sessions s ON s.id = c.session_id
-                WHERE (? IS NULL OR s.owner_id = ?)
-                GROUP BY concept_tag
+                WHERE s.owner_id = ?
+                GROUP BY c.concept_tag
                 ORDER BY avg_score ASC
                 LIMIT 6
-                """,
-                (owner_id, owner_id),
-            ).fetchall()
-            if owner_id is None:
-                total_study_attempts = conn.execute("SELECT COUNT(*) FROM study_attempts").fetchone()[0]
-                study_mastered = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'MASTERED'"
-                ).fetchone()[0]
-                study_partial = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'PARTIAL'"
-                ).fetchone()[0]
-                study_misconception = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'MISCONCEPTION'"
-                ).fetchone()[0]
-                repaired_count = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts WHERE repaired = 1"
-                ).fetchone()[0]
-            else:
-                total_study_attempts = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ?",
-                    (owner_id,),
-                ).fetchone()[0]
-                study_mastered = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MASTERED'",
-                    (owner_id,),
-                ).fetchone()[0]
-                study_partial = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'PARTIAL'",
-                    (owner_id,),
-                ).fetchone()[0]
-                study_misconception = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MISCONCEPTION'",
-                    (owner_id,),
-                ).fetchone()[0]
-                repaired_count = conn.execute(
-                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.repaired = 1",
-                    (owner_id,),
-                ).fetchone()[0]
+            """
+            weak_params = (owner_id,)
+
+        with self.connect() as conn:
+            counters = conn.execute(counters_sql, counters_params).fetchone()
+            weak_rows = conn.execute(weak_sql, weak_params).fetchall()
+
         return {
-            "total_sessions": total_sessions,
-            "total_documents": total_documents,
-            "total_questions": total_questions,
-            "total_attempts": total_attempts,
-            "total_study_attempts": total_study_attempts,
-            "repaired_misconceptions": repaired_count,
+            "total_sessions": counters["total_sessions"],
+            "total_documents": counters["total_documents"],
+            "total_questions": counters["total_questions"],
+            "total_attempts": counters["total_attempts"],
+            "total_study_attempts": counters["total_study_attempts"],
+            "repaired_misconceptions": counters["repaired_count"],
             "status_breakdown": {
-                "MASTERED": mastered,
-                "PARTIAL": partial,
-                "MISCONCEPTION": misconception,
+                "MASTERED": counters["mastered"],
+                "PARTIAL": counters["partial"],
+                "MISCONCEPTION": counters["misconception"],
             },
             "study_status_breakdown": {
-                "MASTERED": study_mastered,
-                "PARTIAL": study_partial,
-                "MISCONCEPTION": study_misconception,
+                "MASTERED": counters["study_mastered"],
+                "PARTIAL": counters["study_partial"],
+                "MISCONCEPTION": counters["study_misconception"],
             },
-            "average_mastery": round(float(avg_row), 1) if avg_row is not None else None,
+            "average_mastery": round(float(counters["avg_mastery"]), 1) if counters["avg_mastery"] is not None else None,
             "top_concepts": [
                 {
                     "concept_tag": r["concept_tag"],

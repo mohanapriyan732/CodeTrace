@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
+from app.db_backend import begin_db_metrics, end_db_metrics
 from app.deps import get_ai_provider_manager, get_db, get_storage_service
 from app.routers import code, documents, replay, reviews, sessions, study, viva
 
@@ -62,10 +63,13 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def request_context(request, call_next):
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        request.state.request_id = request_id
         started = time.perf_counter()
+        metrics_token = begin_db_metrics()
         try:
             response = await call_next(request)
         except Exception:
+            db_metrics = end_db_metrics(metrics_token)
             request_logger.exception(
                 json.dumps(
                     {
@@ -74,10 +78,14 @@ def create_app() -> FastAPI:
                         "method": request.method,
                         "path": request.url.path,
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                        "db_queries": int(db_metrics["queries"]),
+                        "db_ms": round(db_metrics["db_ms"], 1),
+                        "pool_ms": round(db_metrics["pool_ms"], 1),
                     }
                 )
             )
             raise
+        db_metrics = end_db_metrics(metrics_token)
         response.headers["X-Request-ID"] = request_id
         request_logger.info(
             json.dumps(
@@ -88,6 +96,9 @@ def create_app() -> FastAPI:
                     "path": request.url.path,
                     "status": response.status_code,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    "db_queries": int(db_metrics["queries"]),
+                    "db_ms": round(db_metrics["db_ms"], 1),
+                    "pool_ms": round(db_metrics["pool_ms"], 1),
                 }
             )
         )

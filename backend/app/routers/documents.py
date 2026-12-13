@@ -1,3 +1,6 @@
+import json
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 from app.config import get_settings
@@ -16,6 +19,57 @@ from app.services.storage_service import StorageError, delete_object_with_retry,
 from app.services.topic_service import TopicExtractionService
 
 router = APIRouter(prefix="/api/sessions", tags=["documents"])
+logger = logging.getLogger("noevanta.storage")
+
+
+def _storage_http_error(storage, exc: StorageError, request: Request, operation: str, key: str | None = None):
+    bucket = getattr(storage, "bucket", None)
+    filename = (key or "").rsplit("/", 1)[-1] or None
+    endpoint = (
+        f"/storage/v1/object/{bucket}/users/***/materials/***/{filename or '***'}"
+        if bucket
+        else None
+    )
+    logger.warning(
+        json.dumps(
+            {
+                "event": "storage_failure",
+                "operation": operation,
+                "backend": getattr(storage, "backend", "unknown"),
+                "bucket": bucket,
+                "endpoint": endpoint,
+                "status": exc.status_code,
+                "code": exc.code,
+                "request_id": getattr(request.state, "request_id", None),
+            }
+        )
+    )
+
+    if exc.code == "bucket-not-found":
+        detail = (
+            f"The Noevanta storage bucket '{bucket}' was not found in the configured Supabase project. "
+            "Please verify the backend storage configuration."
+        )
+        status = 503
+    elif exc.code == "object-path-not-found":
+        detail = (
+            "The configured storage location could not be found. "
+            "Please verify SUPABASE_URL is the Supabase project URL and the bucket name is correct."
+        )
+        status = 503
+    elif exc.code == "permission":
+        detail = "Storage access was denied. Please verify the server-side Supabase credentials."
+        status = 503
+    elif exc.code in {"timeout", "unavailable"}:
+        detail = "Storage is temporarily unavailable. Please retry in a moment."
+        status = 503
+    elif exc.code == "too-large":
+        detail = "The uploaded file is too large for the configured storage."
+        status = 413
+    else:
+        detail = "Your material could not be stored. Please try again later or use Paste text."
+        status = 503
+    return HTTPException(status_code=status, detail=detail)
 
 
 def _store_material(
@@ -155,7 +209,7 @@ async def upload_document(
     try:
         storage.put(storage_key, content, content_type="application/pdf")
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _storage_http_error(storage, exc, request, "upload_pdf", storage_key) from exc
 
     try:
         response, _ = _store_material(
@@ -214,7 +268,21 @@ def ingest_text_material(
     try:
         storage.put(storage_key, encoded, content_type="text/plain; charset=utf-8")
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        # Pasted text is already persisted in the database/chunks; Storage is an
+        # optional original-copy backup and must not block this workflow.
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "storage_optional_failure",
+                    "operation": "upload_text_original",
+                    "bucket": getattr(storage, "bucket", None),
+                    "status": exc.status_code,
+                    "code": exc.code,
+                    "request_id": getattr(request.state, "request_id", None),
+                }
+            )
+        )
+        storage_key = None
 
     try:
         response, _ = _store_material(
@@ -233,10 +301,11 @@ def ingest_text_material(
             size_bytes=len(encoded),
         )
     except Exception:
-        try:
-            storage.delete(storage_key)
-        except StorageError:
-            pass
+        if storage_key:
+            try:
+                storage.delete(storage_key)
+            except StorageError:
+                pass
         raise
     return response
 

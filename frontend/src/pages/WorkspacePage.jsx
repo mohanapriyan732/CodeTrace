@@ -5,7 +5,7 @@ import CodeEditorPane from '../components/CodeEditorPane'
 import VivaInteractionPane from '../components/VivaInteractionPane'
 import EvidenceMasteryPane from '../components/EvidenceMasteryPane'
 
-export default function WorkspacePage({ sessionId, initialIntent = null, onOpenReplay }) {
+export default function WorkspacePage({ sessionId, initialIntent = null, onOpenReplay, onInvalidSession }) {
   const [detail, setDetail] = useState(null)
   const [code, setCode] = useState('')
   const [codeSaved, setCodeSaved] = useState(false)
@@ -41,13 +41,13 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
         setCurrentQuestion(det.questions[0])
       }
     } catch (err) {
-      if (err?.status === 404) {
-        setError('This session was not found — it may have expired after a server restart. Start a new session to continue.')
+      if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
+        onInvalidSession?.()
         return
       }
       setError(err.message)
     }
-  }, [sessionId, currentQuestion])
+  }, [sessionId, currentQuestion, onInvalidSession])
 
   useEffect(() => {
     refreshSession()

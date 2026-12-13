@@ -7,7 +7,6 @@ import SessionSetupPage from './pages/SessionSetupPage'
 import StudyPage from './pages/StudyPage'
 import WorkspacePage from './pages/WorkspacePage'
 import ErrorBoundary from './components/ErrorBoundary'
-import { api } from './api/client'
 import { STORAGE_KEY, normalizePath, pathForRoute, routeFromPath } from './routing'
 
 function readStoredSessionId() {
@@ -85,26 +84,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  // Validate the session that a workspace route points at. Only stale sessions
-  // are cleared; a missing or blocked owner cookie falls back to session setup.
-  useEffect(() => {
-    if ((route !== 'workspace' && route !== 'study') || !activeSessionId) return
-    let cancelled = false
-    api
-      .getSessionDetail(activeSessionId)
-      .catch((err) => {
-        if (cancelled) return
-        if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
-          window.localStorage.removeItem(STORAGE_KEY)
-          setActiveSessionId(null)
-          setRoute('setup')
-          window.history.replaceState({ route: 'setup' }, '', '/setup')
-        }
-      })
-    return () => {
-      cancelled = true
+  // Session pages validate the session they load and report 404/401/403 here.
+  // Keeping validation in the destination page guarantees exactly one
+  // session-detail request per navigation.
+  const handleInvalidSession = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(STORAGE_KEY)
+      window.history.replaceState({ route: 'setup' }, '', '/setup')
     }
-  }, [route, activeSessionId])
+    setActiveSessionId(null)
+    setRoute('setup')
+  }, [])
 
   const handleOpenSession = useCallback(
     (sessionId) => {
@@ -166,6 +156,7 @@ export default function App() {
               sessionId={activeSessionId}
               initialIntent={workspaceIntent}
               onOpenReplay={() => navigate('replay')}
+              onInvalidSession={handleInvalidSession}
             />
           </ErrorBoundary>
         ) : null}
@@ -176,6 +167,7 @@ export default function App() {
               initialIntent={studyIntent}
               onOpenViva={() => navigate('workspace', { sessionId: activeSessionId })}
               onSessionDeleted={() => navigate('landing')}
+              onInvalidSession={handleInvalidSession}
             />
           </ErrorBoundary>
         ) : null}

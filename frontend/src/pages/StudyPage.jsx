@@ -167,7 +167,7 @@ function EvaluationCard({ evaluation, onRepair, repairing }) {
   )
 }
 
-export default function StudyPage({ sessionId, initialIntent = null, onOpenViva, onSessionDeleted }) {
+export default function StudyPage({ sessionId, initialIntent = null, onOpenViva, onSessionDeleted, onInvalidSession }) {
   const [detail, setDetail] = useState(null)
   const [topicsData, setTopicsData] = useState(null)
   const [reviews, setReviews] = useState(null)
@@ -214,13 +214,13 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
       setLanguage(det.session.feedback_language || 'en')
       setError('')
     } catch (err) {
-      if (err?.status === 404) {
-        setError('This session was not found. It may have expired after a server restart.')
-      } else {
-        setError(err.message)
+      if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
+        onInvalidSession?.()
+        return
       }
+      setError(err.message)
     }
-  }, [sessionId])
+  }, [sessionId, onInvalidSession])
 
   useEffect(() => { loadAll() }, [loadAll])
 

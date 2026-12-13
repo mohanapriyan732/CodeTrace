@@ -90,8 +90,10 @@ function ReviewRow({ item, copy, nowMs, demoEnabled, busy, onReviewNow, onFastFo
 export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, onReviewNow }) {
   const [overview, setOverview] = useState(null)
   const [sessions, setSessions] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [overviewLoading, setOverviewLoading] = useState(true)
+  const [overviewError, setOverviewError] = useState('')
+  const [sessionsLoading, setSessionsLoading] = useState(true)
+  const [sessionsError, setSessionsError] = useState('')
 
   const [reviewLanguage, setReviewLanguage] = useState('en')
   const [reviewData, setReviewData] = useState(null)
@@ -100,6 +102,31 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
   const [reviewBusyId, setReviewBusyId] = useState('')
   const [reviewNotice, setReviewNotice] = useState('')
   const copy = dashboardReviewCopy[reviewLanguage]
+
+  const loadOverview = useCallback(async () => {
+    setOverviewLoading(true)
+    setOverviewError('')
+    try {
+      setOverview(await api.getDashboardOverview())
+    } catch (err) {
+      setOverviewError(err.message || 'Could not load dashboard metrics.')
+    } finally {
+      setOverviewLoading(false)
+    }
+  }, [])
+
+  const loadSessions = useCallback(async () => {
+    setSessionsLoading(true)
+    setSessionsError('')
+    try {
+      const result = await api.listSessions()
+      setSessions(Array.isArray(result) ? result : [])
+    } catch (err) {
+      setSessionsError(err.message || 'Could not load study sessions.')
+    } finally {
+      setSessionsLoading(false)
+    }
+  }, [])
 
   const loadReviews = useCallback(async () => {
     setReviewsLoading(true)
@@ -113,16 +140,13 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
     }
   }, [])
 
+  // Each section owns its request and loading state, so a slow or failing
+  // endpoint no longer blanks the whole dashboard shell.
   useEffect(() => {
-    Promise.all([api.getDashboardOverview(), api.listSessions()])
-      .then(([ov, sess]) => {
-        setOverview(ov)
-        setSessions(Array.isArray(sess) ? sess : [])
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
+    loadOverview()
+    loadSessions()
     loadReviews()
-  }, [loadReviews])
+  }, [loadOverview, loadSessions, loadReviews])
 
   const handleFastForward = async (item) => {
     if (!window.confirm(copy.fastForwardConfirm)) return
@@ -139,10 +163,6 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
     }
   }
 
-  if (loading) {
-    return <div className="mx-auto max-w-6xl p-6 text-sm text-slate-400">Loading dashboard metrics...</div>
-  }
-
   const nowMs = reviewData ? new Date(reviewData.server_now).getTime() : Date.now()
   const due = reviewData?.due || []
   const upcoming = reviewData?.upcoming || []
@@ -153,7 +173,7 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
         <div>
           <h1 className="text-2xl font-bold text-slate-100">Student & Mastery Dashboard</h1>
           <p className="text-sm text-slate-400">
-            Live persistence from SQLite—all mastery scores and attempt breakdowns reflect real evaluations.
+            Live persistence from your saved sessions—all mastery scores and attempt breakdowns reflect real evaluations.
           </p>
         </div>
         <button
@@ -164,11 +184,31 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
         </button>
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</div>
+      {overviewError ? (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{overviewError}</span>
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="inline-flex items-center gap-1 rounded-md border border-rose-400/40 px-2 py-1 text-xs font-medium hover:bg-rose-500/15"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry metrics
+            </button>
+          </div>
+        </div>
       ) : null}
 
-      {overview ? (
+      {overviewLoading ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6" aria-busy="true">
+          {[0, 1, 2, 3, 4, 5].map((card) => (
+            <div key={card} className="nv-skeleton rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
+              <div className="h-3 w-20 rounded bg-charcoal-700" />
+              <div className="mt-2 h-7 w-12 rounded bg-charcoal-700" />
+            </div>
+          ))}
+        </div>
+      ) : overview ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
             <div className="text-xs text-slate-400">Study Sessions</div>
@@ -348,7 +388,29 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
             </h2>
           </div>
 
-          {sessions.length === 0 ? (
+          {sessionsLoading ? (
+            <div className="space-y-2.5" aria-busy="true">
+              {[0, 1].map((row) => (
+                <div key={row} className="nv-skeleton rounded-xl border border-charcoal-700 bg-charcoal-850 p-3.5">
+                  <div className="h-3 w-40 rounded bg-charcoal-700" />
+                  <div className="mt-2 h-2.5 w-56 rounded bg-charcoal-700" />
+                </div>
+              ))}
+            </div>
+          ) : sessionsError ? (
+            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{sessionsError}</span>
+                <button
+                  type="button"
+                  onClick={loadSessions}
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-400/40 px-2 py-1 font-medium hover:bg-rose-500/15"
+                >
+                  <RefreshCw className="h-3 w-3" /> Retry sessions
+                </button>
+              </div>
+            </div>
+          ) : sessions.length === 0 ? (
             <div className="rounded-lg border border-dashed border-charcoal-700 p-6 text-center text-xs text-slate-400">
               No sessions yet. Create your first session to upload lecture notes and begin a viva.
             </div>
@@ -412,7 +474,11 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
             <div className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
               <BookOpen className="h-3.5 w-3.5" /> Weakest / Tracked Concepts
             </div>
-            {!overview?.top_concepts || !Array.isArray(overview.top_concepts) || overview.top_concepts.length === 0 ? (
+            {overviewLoading ? (
+              <p className="text-xs text-slate-500">Loading tracked concepts…</p>
+            ) : !overview ? (
+              <p className="text-xs text-slate-500">Concept metrics unavailable.</p>
+            ) : !Array.isArray(overview.top_concepts) || overview.top_concepts.length === 0 ? (
               <p className="text-xs text-slate-500">No concept evaluations recorded yet.</p>
             ) : (
               overview.top_concepts.map((c) => (
