@@ -23,7 +23,7 @@ export default function SpeechInputControl({
   }, [value])
 
   const copy = speechCopy(language)
-  const { supported, listening, interim, errorCode, toggle } = useSpeechRecognition({
+  const { supported, listening, requesting, interim, errorCode, toggle } = useSpeechRecognition({
     language,
     onFinalTranscript: (text) => onChange(appendTranscript(valueRef.current, text)),
     resetKey,
@@ -34,10 +34,12 @@ export default function SpeechInputControl({
     ? speechErrorMessage(errorCode, copy)
     : !supported
       ? copy.unsupported
-      : listening
-        ? [copy.listening, interim].filter(Boolean).join(' ')
-        : ''
-  const statusClass = errorCode || !supported ? 'text-amber-300' : 'text-rose-300'
+      : requesting
+        ? copy.requesting
+        : listening
+          ? [copy.listening, interim].filter(Boolean).join(' ')
+          : ''
+  const statusClass = errorCode || !supported ? 'text-amber-300' : requesting ? 'text-teal-300' : 'text-rose-300'
 
   return (
     <div className="space-y-1.5">
@@ -56,27 +58,41 @@ export default function SpeechInputControl({
             <button
               type="button"
               onClick={toggle}
-              disabled={disabled || !supported}
+              disabled={disabled || !supported || requesting}
               aria-pressed={listening}
               aria-label={
-                listening
-                  ? copy.stop
-                  : supported
-                    ? copy.speak
-                    : `${copy.speak} (${copy.unsupported})`
+                requesting
+                  ? copy.requesting
+                  : listening
+                    ? copy.stop
+                    : supported
+                      ? copy.speak
+                      : `${copy.speak} (${copy.unsupported})`
               }
-              title={supported ? (listening ? copy.stop : copy.speak) : copy.unsupported}
+              title={
+                supported
+                  ? requesting
+                    ? copy.requesting
+                    : listening
+                      ? copy.stop
+                      : copy.speak
+                  : copy.unsupported
+              }
               className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-40 ${
                 listening
                   ? 'border-rose-400/50 bg-rose-500/15 text-rose-300 hover:bg-rose-500/20'
-                  : 'border-charcoal-700 bg-charcoal-850/70 text-slate-300 hover:bg-charcoal-800 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10'
+                  : requesting
+                    ? 'border-teal-500/50 bg-teal-500/10 text-teal-300'
+                    : 'border-charcoal-700 bg-charcoal-850/70 text-slate-300 hover:bg-charcoal-800 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10'
               }`}
             >
               <Mic size={16} strokeWidth={1.75} />
-              {listening ? (
+              {listening || requesting ? (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full border border-rose-400/60 motion-safe:animate-pulse"
+                  className={`pointer-events-none absolute inset-0 rounded-full border motion-safe:animate-pulse ${
+                    listening ? 'border-rose-400/60' : 'border-teal-400/50'
+                  }`}
                 />
               ) : null}
             </button>

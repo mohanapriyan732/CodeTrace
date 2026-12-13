@@ -6,8 +6,13 @@ export const speechCopy = (language) =>
         speak: 'உங்கள் பதிலைப் பேசுங்கள்',
         stop: 'பதிவை நிறுத்து',
         listening: 'கேட்கிறது…',
+        requesting: 'மைக்ரோஃபோன் அனுமதி கோரப்படுகிறது…',
         unsupported: 'இந்த உலாவியில் பேச்சு அறிதல் ஆதரிக்கப்படவில்லை. தட்டச்சு செய்யலாம்.',
-        permission: 'மைக்ரோஃபோன் அனுமதி மறுக்கப்பட்டது. உலாவி அமைப்புகளில் அனுமதிக்கவும்.',
+        permission: 'மைக்ரோஃபோன் அணுகல் தடுக்கப்பட்டுள்ளது. இந்த தளத்திற்கு உலாவி அமைப்புகளில் அனுமதித்து மீண்டும் முயற்சிக்கவும்.',
+        speechBlocked: 'மைக்ரோஃபோன் அனுமதிக்கப்பட்டுள்ளது, ஆனால் உலாவியின் பேச்சுச் சேவை தடுக்கப்பட்டுள்ளது. Chrome அல்லது Edge பயன்படுத்தவும் அல்லது தட்டச்சு செய்யவும்.',
+        audioCapture: 'மைக்ரோஃபோன் கிடைக்கவில்லை அல்லது வேறு பயன்பாட்டில் உள்ளது.',
+        serviceBlocked: 'உலாவியின் பேச்சுச் சேவை கிடைக்கவில்லை.',
+        insecureContext: 'குரல் உள்ளீட்டிற்கு HTTPS அல்லது localhost தேவை.',
         noSpeech: 'பேச்சு கேட்கப்படவில்லை. மீண்டும் முயற்சிக்கவும்.',
         network: 'பேச்சுச் சேவையை அணுக முடியவில்லை. இணைப்பைச் சரிபார்க்கவும்.',
         error: 'பேச்சை அறிய முடியவில்லை. தட்டச்சு செய்த பதில் பாதுகாக்கப்பட்டுள்ளது.',
@@ -16,15 +21,24 @@ export const speechCopy = (language) =>
         speak: 'Speak your answer',
         stop: 'Stop recording',
         listening: 'Listening…',
+        requesting: 'Requesting microphone access…',
         unsupported: 'Speech recognition is not supported in this browser. You can still type.',
-        permission: 'Microphone permission was denied. Allow it in your browser settings.',
+        permission: 'Microphone access is blocked. Allow it for this site in browser settings, then retry.',
+        speechBlocked: "Microphone access is allowed, but the browser's speech service is blocked. Try Chrome or Edge, or type your answer.",
+        audioCapture: 'No microphone was found, or it is being used by another app.',
+        serviceBlocked: "The browser's speech service is unavailable.",
+        insecureContext: 'Voice input requires HTTPS or localhost.',
         noSpeech: 'No speech was detected. Try again.',
         network: 'The speech service could not be reached. Check your connection.',
         error: 'Speech recognition failed. Your typed answer is preserved.',
       }
 
 export function speechErrorMessage(code, copy) {
-  if (code === 'not-allowed' || code === 'service-not-allowed') return copy.permission
+  if (code === 'not-allowed') return copy.permission
+  if (code === 'speech-blocked') return copy.speechBlocked
+  if (code === 'service-not-allowed') return copy.serviceBlocked
+  if (code === 'audio-capture') return copy.audioCapture
+  if (code === 'insecure-context') return copy.insecureContext
   if (code === 'no-speech') return copy.noSpeech
   if (code === 'network') return copy.network
   return copy.error
