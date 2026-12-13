@@ -198,7 +198,7 @@ try {
 
   currentStep = 'ask-material'
   log('asking the material a grounded question')
-  await page.getByRole('button', { name: 'Ask', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Ask material' }).click()
   const askBox = page.getByLabel('Question about your material')
   await askBox.waitFor()
   await askBox.pressSequentially('What does the document say about the midpoint formula and integer overflow?', { delay: 8 })
@@ -270,7 +270,7 @@ try {
 
   // Speech control is real and enabled; automation has no microphone audio, so
   // it is shown and hovered rather than clicked.
-  const mic = page.getByRole('button', { name: /Speak|speak|Dictate|dictate|Start/ }).first()
+  const mic = page.getByRole('button', { name: /Speak your answer/ }).first()
   if (await mic.count()) {
     await mic.hover()
     await hold(2500)

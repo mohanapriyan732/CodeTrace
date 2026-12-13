@@ -33,6 +33,13 @@ frontend/test-results/
 frontend/playwright-report/
 *.log
 
+# Demo production working files (large or intermediate)
+frontend/demo-output/page@*.webm
+frontend/demo-output/verification/
+frontend/demo-production/qa/
+frontend/demo-production/voiceover*.wav
+frontend/screenshots/FAILED-ask-material.png
+
 # OS / IDE
 .DS_Store
 Thumbs.db

@@ -4,11 +4,21 @@
 
 Live application: **https://codetrace-frontend-one.vercel.app**
 
-Demo video: _not recorded yet_ (see [`docs/demo/DEMO_CHECKLIST.md`](docs/demo/DEMO_CHECKLIST.md) for the recording plan).
+Demo video: **[Watch the narrated walkthrough](frontend/demo-output/noevanta-final-demo.mp4)** (3:59, 1920×1080, English captions).
 
 Noevanta is an AI-for-Learning platform that turns a learner's own study material into evidence-backed practice. Upload a PDF or paste text in any subject, review the extracted topic map, answer Socratic questions, and see exactly which reasoning is correct, missing or wrong. The original programming viva remains available for code understanding, line-specific questioning and Execution Replay.
 
 The central rule is simple: **if Noevanta presents something as supported by your material, the server has verified the quote and page against the stored source.**
+
+## Demo
+
+**[Watch the narrated demo →](frontend/demo-output/noevanta-final-demo.mp4)** (3:59 · 1920×1080 · H.264/AAC · English captions)
+
+The recording follows one real session on the deployed application: a three-page Data Structures PDF is uploaded and indexed, a grounded question is generated and evaluated, the material is queried directly, a Programming Viva answer is diagnosed, hinted and repaired, and the final Understanding Receipt is opened. No UI was mocked or recreated. Narration is synthetic (Microsoft Edge neural TTS); the script, subtitles and full QA record are in [`frontend/demo-production/`](frontend/demo-production/).
+
+| Study Mode | Programming Viva | Understanding Receipt |
+|---|---|---|
+| ![Study Mode topic map](frontend/screenshots/04-study-mode.png) | ![Programming Viva question](frontend/screenshots/10-viva-question.png) | ![Understanding Receipt](frontend/screenshots/17-understanding-receipt.png) |
 
 ## Brand
 

@@ -1,0 +1,162 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "video_seconds": 239.88,
+  "sample_rate": 48000,
+  "segments": [
+    {
+      "id": "s01",
+      "start": 1.2,
+      "end": 10.152,
+      "duration": 8.952,
+      "rate": -4,
+      "text": "Most study tools help you remember answers. Noevanta asks a harder question: can you explain what you've learned? This is learning, made visible."
+    },
+    {
+      "id": "s02",
+      "start": 15.0,
+      "end": 25.296,
+      "duration": 10.296,
+      "rate": -4,
+      "text": "Start with any material: lecture notes, a textbook chapter, a research paper. Noevanta reads it page by page, so every idea stays tied to its source."
+    },
+    {
+      "id": "s03",
+      "start": 29.3,
+      "end": 37.364000000000004,
+      "duration": 8.064,
+      "rate": -4,
+      "text": "Three pages of Data Structures notes become a structured session, with topics, concepts, and the exact pages they came from."
+    },
+    {
+      "id": "s04",
+      "start": 39.5,
+      "end": 52.004,
+      "duration": 12.504,
+      "rate": -4,
+      "text": "Instead of a generic quiz, it builds a topic map: searching algorithms, midpoint calculation, and the off-by-one errors students actually get wrong. Every topic is anchored to a verified page."
+    },
+    {
+      "id": "s05",
+      "start": 53.8,
+      "end": 60.855999999999995,
+      "duration": 7.056,
+      "rate": -4,
+      "text": "Then it asks you to explain the mechanism: why binary search is logarithmic, not simply what its complexity is."
+    },
+    {
+      "id": "s06",
+      "start": 63.5,
+      "end": 73.388,
+      "duration": 9.888,
+      "rate": -4,
+      "text": "Your answer is evaluated on reasoning, not keywords. Noevanta checks whether you explained how the search interval halves, and where the explanation is still incomplete."
+    },
+    {
+      "id": "s07",
+      "start": 80.0,
+      "end": 87.92,
+      "duration": 7.92,
+      "rate": -4,
+      "text": "Seventy-five out of one hundred: mastered, with the exact reasoning that earned it. That is evidence, not a participation score."
+    },
+    {
+      "id": "s08",
+      "start": 91.0,
+      "end": 102.208,
+      "duration": 11.208,
+      "rate": -4,
+      "text": "You can also question the material directly. Answers stay inside your sources, citations are checked against the page, and when something is not covered, Noevanta says so instead of guessing."
+    },
+    {
+      "id": "s09",
+      "start": 106.5,
+      "end": 117.18,
+      "duration": 10.68,
+      "rate": -4,
+      "text": "The same discipline applies to code. In Programming Viva, Noevanta reads the submitted solution, targets the exact line that matters, and asks you to defend that decision."
+    },
+    {
+      "id": "s09b",
+      "start": 119.2,
+      "end": 123.736,
+      "duration": 4.536,
+      "rate": -4,
+      "text": "It saves the solution, then generates a question grounded in the submitted line."
+    },
+    {
+      "id": "s10",
+      "start": 127.2,
+      "end": 139.89600000000002,
+      "duration": 12.696,
+      "rate": -4,
+      "text": "A vague answer earns partial credit and a precise diagnosis: you said it returns the middle value, but you never explained integer overflow. That is the difference between grading an answer and teaching a student."
+    },
+    {
+      "id": "s11",
+      "start": 147.0,
+      "end": 154.488,
+      "duration": 7.488,
+      "rate": -4,
+      "text": "Stuck? The hint does not reveal the solution. It asks a Socratic question, so you find the missing idea yourself."
+    },
+    {
+      "id": "s12",
+      "start": 160.5,
+      "end": 168.66,
+      "duration": 8.16,
+      "rate": -4,
+      "text": "It asks: what happens when low and high are both very large? That question surfaces the overflow risk without giving the answer away."
+    },
+    {
+      "id": "s13",
+      "start": 171.0,
+      "end": 177.408,
+      "duration": 6.408,
+      "rate": -4,
+      "text": "The corrected explanation now names the overflow risk and the safe midpoint. The reasoning is complete."
+    },
+    {
+      "id": "s14",
+      "start": 185.2,
+      "end": 192.952,
+      "duration": 7.752,
+      "rate": -4,
+      "text": "Mastery rises to eighty. The attempt is recorded, and the concept is scheduled to return at the right moment, not at random."
+    },
+    {
+      "id": "s15",
+      "start": 200.5,
+      "end": 210.244,
+      "duration": 9.744,
+      "rate": -4,
+      "text": "The dashboard turns those moments into a learning history: sessions, attempts, mastery by concept, and the reviews that deserve attention next."
+    },
+    {
+      "id": "s16",
+      "start": 214.2,
+      "end": 220.72799999999998,
+      "duration": 6.528,
+      "rate": -4,
+      "text": "Finally, the Understanding Receipt: what you demonstrated, what you missed, and the sources behind it."
+    },
+    {
+      "id": "s17",
+      "start": 223.2,
+      "end": 230.39999999999998,
+      "duration": 7.2,
+      "rate": -4,
+      "text": "Not completion. Not time spent. Evidence of understanding, traceable to your own material, and ready to share."
+    },
+    {
+      "id": "s18",
+      "start": 233.6,
+      "end": 238.784,
+      "duration": 5.184,
+      "rate": -4,
+      "text": "Noevanta: learn, understand, master. In any subject."
+    }
+  ],
+  "cue_count": 64,
+  "speech_seconds": 162.26,
+  "last_speech_end": 238.78
+}
