@@ -259,8 +259,8 @@ The programming viva path is the same setup, then **Programming Viva**, load the
 ### 1. Clone
 
 ```bash
-git clone https://github.com/mohanapriyan732/CodeTrace
-cd CodeTrace
+git clone https://github.com/mohanapriyan732/Noevanta
+cd Noevanta
 ```
 
 ### 2. Configure the backend
