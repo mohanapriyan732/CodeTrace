@@ -44,9 +44,9 @@ const CLAIM_STYLE = {
 function CitationCard({ citation, title = 'Source evidence' }) {
   if (!citation) return null
   return (
-    <div className="rounded-xl border border-charcoal-700 bg-charcoal-850 p-3.5 space-y-2">
+    <div className="min-w-0 rounded-xl border border-charcoal-700 bg-charcoal-850 p-3.5 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-200">
           <BookOpen className="h-3.5 w-3.5 text-sky-400" /> {title}
         </span>
         {citation.verified ? (
@@ -60,16 +60,16 @@ function CitationCard({ citation, title = 'Source evidence' }) {
         )}
       </div>
       {citation.document_name ? (
-        <div className="font-mono text-[11px] text-slate-400">
+        <div className="break-all font-mono text-[11px] text-slate-400">
           {citation.document_name}{citation.page_number ? ` · page ${citation.page_number}` : ''}
         </div>
       ) : null}
       {citation.quote ? (
-        <blockquote className="border-l-2 border-teal-500/60 pl-2.5 text-xs italic text-slate-300">
+        <blockquote className="break-words border-l-2 border-teal-500/60 pl-2.5 text-xs italic text-slate-300">
           “{citation.quote}”
         </blockquote>
       ) : null}
-      {citation.note ? <p className="text-[11px] text-amber-300">{citation.note}</p> : null}
+      {citation.note ? <p className="break-words text-[11px] text-amber-300">{citation.note}</p> : null}
     </div>
   )
 }
@@ -89,7 +89,7 @@ function EvaluationCard({ evaluation, onRepair, repairing }) {
         </span>
       </div>
 
-      <p className="text-sm leading-relaxed text-slate-200">{evaluation.feedback}</p>
+      <p className="break-words text-sm leading-relaxed text-slate-200">{evaluation.feedback}</p>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {[
@@ -98,9 +98,9 @@ function EvaluationCard({ evaluation, onRepair, repairing }) {
           ['Incorrect', evaluation.incorrect_claims, 'text-rose-300'],
         ].map(([label, items, color]) =>
           items?.length ? (
-            <div key={label} className="rounded-lg bg-charcoal-900/70 p-2.5">
+            <div key={label} className="min-w-0 rounded-lg bg-charcoal-900/70 p-2.5">
               <div className={`text-[11px] font-semibold ${color}`}>{label}</div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+              <ul className="mt-1 list-disc space-y-0.5 break-words pl-4 text-[11px] text-slate-300">
                 {items.map((item, i) => <li key={i}>{item}</li>)}
               </ul>
             </div>
@@ -114,7 +114,7 @@ function EvaluationCard({ evaluation, onRepair, repairing }) {
           {evaluation.reasoning_checks.map((check, i) => (
             <div key={i} className="flex items-start gap-2 rounded-lg bg-charcoal-900/80 px-3 py-2 text-xs">
               <span className={check.met ? 'font-bold text-emerald-400' : 'font-bold text-rose-400'}>{check.met ? '✓' : '✗'}</span>
-              <div>
+              <div className="min-w-0 break-words">
                 <div className="font-medium text-slate-200">{check.point}</div>
                 <div className="text-slate-400">{check.evidence}</div>
               </div>
@@ -124,27 +124,27 @@ function EvaluationCard({ evaluation, onRepair, repairing }) {
       ) : null}
 
       {evaluation.socratic_hint ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+        <div className="break-words rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
           <span className="font-semibold text-amber-300">Hint: </span>{evaluation.socratic_hint}
         </div>
       ) : null}
 
       {evaluation.evidence ? (
-        <div className="space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
+        <div className="min-w-0 space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
             Evidence · {evaluation.evidence.evidence_coverage}
           </div>
           {evaluation.evidence.claims?.map((claim, i) => (
-            <div key={i} className="rounded-md bg-charcoal-900/70 px-2.5 py-2 text-[11px]">
+            <div key={i} className="min-w-0 rounded-md bg-charcoal-900/70 px-2.5 py-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded px-1.5 py-0.5 font-semibold ${CLAIM_STYLE[claim.label] || 'bg-slate-500/15 text-slate-300'}`}>
+                <span className={`max-w-full break-words rounded px-1.5 py-0.5 font-semibold ${CLAIM_STYLE[claim.label] || 'bg-slate-500/15 text-slate-300'}`}>
                   {claim.label}
                 </span>
-                <span className="text-slate-200">{claim.claim}</span>
+                <span className="min-w-0 break-words text-slate-200">{claim.claim}</span>
               </div>
-              {claim.explanation ? <div className="mt-1 text-slate-400">{claim.explanation}</div> : null}
+              {claim.explanation ? <div className="mt-1 break-words text-slate-400">{claim.explanation}</div> : null}
               {claim.citation?.verified && claim.citation.page_number ? (
-                <div className="mt-1 text-emerald-300">Source: {claim.citation.document_name || 'material'} (p. {claim.citation.page_number})</div>
+                <div className="mt-1 break-words text-emerald-300">Source: {claim.citation.document_name || 'material'} (p. {claim.citation.page_number})</div>
               ) : null}
             </div>
           ))}
@@ -480,18 +480,18 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   // extraction/retry state instead.
   const renderTopicsEmpty = () => {
     if (!documents.length) {
-      return <p className="text-xs text-slate-400">{topicsData?.note || 'Upload a PDF or paste text to begin Study Mode.'}</p>
+      return <p className="break-words text-xs text-slate-400">{topicsData?.note || 'Upload a PDF or paste text to begin Study Mode.'}</p>
     }
     if (topicRecovery === 'extracting') {
       return (
-        <div className="flex items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-sky-200">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <div className="flex min-w-0 items-center gap-2 break-words rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-sky-200">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
           Extracting topics from your saved material…
         </div>
       )
     }
     return (
-      <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+      <div className="min-w-0 space-y-2 break-words rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
         <div className="flex items-center gap-1.5 font-semibold text-amber-200">
           <AlertTriangle className="h-3.5 w-3.5" /> Topics are not ready
         </div>
@@ -506,9 +506,9 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-charcoal-700 bg-charcoal-900 px-4 py-3">
-        <div>
-          <div className="text-xs font-medium text-teal-400">{detail.session.subject}</div>
-          <h1 className="text-lg font-bold text-slate-100">{detail.session.assignment}</h1>
+        <div className="min-w-0">
+          <div className="break-words text-xs font-medium text-teal-400">{detail.session.subject}</div>
+          <h1 className="break-words text-lg font-bold text-slate-100">{detail.session.assignment}</h1>
           <p className="text-[11px] text-slate-400">Study Mode works with any subject. Programming Viva remains available separately.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -531,12 +531,12 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
         </div>
       </div>
 
-      {error ? <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-xl border border-teal-500/40 bg-teal-500/10 p-3 text-xs text-teal-100">{notice}</div> : null}
+      {error ? <div className="min-w-0 break-words rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div> : null}
+      {notice ? <div className="min-w-0 break-words rounded-xl border border-teal-500/40 bg-teal-500/10 p-3 text-xs text-teal-100">{notice}</div> : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* Material + topics */}
-        <aside className="space-y-3 xl:col-span-4">
+        <aside className="min-w-0 space-y-3 xl:col-span-4">
           <section className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-charcoal-700 pb-2">
               <h2 className="text-sm font-semibold text-slate-100">Study material</h2>
@@ -624,11 +624,11 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                     onClick={() => setSelectedTopicId(topic.topic_id)}
                     className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${selectedTopicId === topic.topic_id ? 'border-teal-500/50 bg-teal-500/10 text-teal-100' : 'border-charcoal-700 bg-charcoal-850 text-slate-300 hover:border-charcoal-600'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{topic.title}</span>
+                    <div className="flex min-w-0 items-start justify-between gap-2">
+                      <span className="min-w-0 break-words font-medium">{topic.title}</span>
                       {topic.page_start ? <span className="shrink-0 font-mono text-[10px] text-slate-400">p.{topic.page_start}{topic.page_end && topic.page_end !== topic.page_start ? `-${topic.page_end}` : ''}</span> : null}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-slate-400">
+                    <div className="mt-0.5 break-words text-[10px] text-slate-400">
                       {topic.subject || 'Subject unknown'} · {topic.confidence} confidence · {topic.source}
                     </div>
                   </button>
@@ -650,7 +650,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
         </aside>
 
         {/* Learning area */}
-        <section className="space-y-3 xl:col-span-8">
+        <section className="min-w-0 space-y-3 xl:col-span-8">
           <div className="flex flex-wrap gap-1.5 rounded-xl border border-charcoal-700 bg-charcoal-900 p-1.5">
             {[
               ['study', 'Study', GraduationCap],
@@ -700,12 +700,12 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                 <div className="space-y-3">
                   <div key={question.question_id} className="nv-enter space-y-2 rounded-xl border border-teal-500/30 bg-charcoal-850 p-4">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="rounded-md border border-teal-500/40 bg-teal-500/15 px-2 py-0.5 font-mono text-teal-300">{question.concept_tag}</span>
-                      <span className="rounded-md border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-sky-300">{question.question_type}</span>
-                      <span className="rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-amber-300">{question.difficulty}</span>
+                      <span className="max-w-full break-words rounded-md border border-teal-500/40 bg-teal-500/15 px-2 py-0.5 font-mono text-teal-300">{question.concept_tag}</span>
+                      <span className="max-w-full break-words rounded-md border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-sky-300">{question.question_type}</span>
+                      <span className="max-w-full break-words rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-amber-300">{question.difficulty}</span>
                     </div>
-                    {question.difficulty_reason ? <p className="text-[11px] text-slate-400">Difficulty: {question.difficulty_reason}</p> : null}
-                    <p className="text-sm font-medium leading-relaxed text-slate-100 sm:text-base">{question.question}</p>
+                    {question.difficulty_reason ? <p className="break-words text-[11px] text-slate-400">Difficulty: {question.difficulty_reason}</p> : null}
+                    <p className="break-words text-sm font-medium leading-relaxed text-slate-100 sm:text-base">{question.question}</p>
                   </div>
 
                   <CitationCard citation={question.citation} title="Question source" />
@@ -735,7 +735,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                   {repairQuestion ? (
                     <div key={repairQuestion.question_id} className="nv-enter space-y-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-300"><Wrench className="h-3.5 w-3.5" /> Repair follow-up</div>
-                      <p className="text-sm text-slate-100">{repairQuestion.question}</p>
+                      <p className="break-words text-sm text-slate-100">{repairQuestion.question}</p>
                       <CitationCard citation={repairQuestion.citation} title="Repair source" />
                       <SpeechInputControl
                         id="repair-answer"
@@ -753,7 +753,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                         }
                       />
                       {repairEvaluation ? (
-                        <div className={`rounded-lg border p-3 text-xs ${repairEvaluation.repaired ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-100'}`}>
+                        <div className={`min-w-0 break-words rounded-lg border p-3 text-xs ${repairEvaluation.repaired ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-100'}`}>
                           <div className="font-semibold">{repairEvaluation.repaired ? 'Misconception repaired ✓' : `Still ${repairEvaluation.status}`}</div>
                           <p className="mt-1">{repairEvaluation.feedback}</p>
                         </div>
@@ -778,10 +778,10 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                 </button>
               </div>
               {askResult ? (
-                <div className={`space-y-2 rounded-xl border p-4 ${askResult.refused ? 'border-amber-500/40 bg-amber-500/10' : 'border-charcoal-700 bg-charcoal-850'}`}>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold">
-                    {askResult.refused ? <AlertTriangle className="h-3.5 w-3.5 text-amber-300" /> : <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
-                    <span className={askResult.refused ? 'text-amber-200' : 'text-emerald-300'}>{askResult.refused ? 'Not covered in your material' : 'Answered from your material'}</span>
+                <div className={`min-w-0 space-y-2 break-words rounded-xl border p-4 ${askResult.refused ? 'border-amber-500/40 bg-amber-500/10' : 'border-charcoal-700 bg-charcoal-850'}`}>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                    {askResult.refused ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />}
+                    <span className={`min-w-0 ${askResult.refused ? 'text-amber-200' : 'text-emerald-300'}`}>{askResult.refused ? 'Not covered in your material' : 'Answered from your material'}</span>
                     <span className="ml-auto text-[10px] text-slate-400">{askResult.evidence_coverage}</span>
                   </div>
                   <p className="text-sm leading-relaxed text-slate-200">{askResult.answer}</p>
@@ -803,7 +803,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                   <Sparkles className="h-3.5 w-3.5" /> Practise all weak topics
                 </button>
               </div>
-              <p className="rounded-lg border border-charcoal-700 bg-charcoal-850 p-3 text-[11px] leading-relaxed text-slate-400">
+              <p className="break-words rounded-lg border border-charcoal-700 bg-charcoal-850 p-3 text-[11px] leading-relaxed text-slate-400">
                 {reviews?.mastery_explanation}
               </p>
               {reviewItems.length === 0 ? (
@@ -814,7 +814,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                     <div key={item.concept_tag} className="flex flex-wrap items-center gap-3 rounded-lg border border-charcoal-700 bg-charcoal-850 p-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-medium text-slate-100">{item.concept_tag}</span>
+                          <span className="min-w-0 break-words font-medium text-slate-100">{item.concept_tag}</span>
                           <span className={`rounded-full px-2 py-0.5 text-[10px] ${item.mastery_score >= 70 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{item.mastery_score}%</span>
                           {item.due ? <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-300">Due</span> : null}
                           {item.last_status ? <span className="text-[10px] text-slate-400">last: {item.last_status}</span> : null}
@@ -875,13 +875,13 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
                     {receipt.concepts.map((concept) => (
                       <div key={concept.concept_tag} className="rounded-lg border border-charcoal-700 bg-charcoal-850 p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-slate-100">{concept.concept_tag}</span>
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] ${concept.mastery_score >= 70 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{concept.mastery_score}% · {concept.last_status || 'no status'}</span>
+                          <span className="min-w-0 break-words font-semibold text-slate-100">{concept.concept_tag}</span>
+                          <span className={`max-w-full break-words rounded-full px-2 py-0.5 text-[10px] ${concept.mastery_score >= 70 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{concept.mastery_score}% · {concept.last_status || 'no status'}</span>
                         </div>
-                        {concept.correct_points?.length ? <p className="mt-1 text-[11px] text-emerald-300">Demonstrated: {concept.correct_points.join('; ')}</p> : null}
-                        {concept.missing_points?.length ? <p className="mt-1 text-[11px] text-amber-300">Still uncertain: {concept.missing_points.join('; ')}</p> : null}
+                        {concept.correct_points?.length ? <p className="mt-1 break-words text-[11px] text-emerald-300">Demonstrated: {concept.correct_points.join('; ')}</p> : null}
+                        {concept.missing_points?.length ? <p className="mt-1 break-words text-[11px] text-amber-300">Still uncertain: {concept.missing_points.join('; ')}</p> : null}
                         {concept.verified_sources?.map((source, i) => (
-                          <div key={i} className="mt-1.5 rounded bg-charcoal-900/70 p-2 text-[11px] text-slate-300">
+                          <div key={i} className="mt-1.5 break-words rounded bg-charcoal-900/70 p-2 text-[11px] text-slate-300">
                             <span className="text-slate-400">{source.document_name} p.{source.page_number}:</span> “{source.quote}”
                           </div>
                         ))}

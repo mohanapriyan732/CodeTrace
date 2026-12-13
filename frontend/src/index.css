@@ -69,6 +69,23 @@
     letter-spacing: var(--nv-tracking-tight);
   }
 
+  /*
+   * Long filenames, provider errors and quoted source text must wrap inside
+   * their cards on narrow screens instead of forcing horizontal overflow.
+   * `anywhere` also lets flex/grid children shrink below their min-content.
+   */
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  blockquote,
+  dd,
+  dt {
+    overflow-wrap: anywhere;
+  }
+
   ::selection {
     background: var(--nv-selection-bg);
     color: var(--nv-selection-text);

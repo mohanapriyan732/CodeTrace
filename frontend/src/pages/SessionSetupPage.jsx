@@ -95,20 +95,20 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady, initial
 
       <form onSubmit={handleCreate} className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 sm:p-6 space-y-5">
         {error ? (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>
+          <div className="min-w-0 break-words rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>
         ) : null}
 
         <div className="space-y-2">
           <label className="block text-xs font-medium text-slate-300">1. Upload study material (PDF)</label>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-charcoal-700 bg-charcoal-950 p-6 text-center hover:border-teal-500/50 transition">
             <Upload className="mb-2 h-6 w-6 text-teal-400" />
-            <span className="text-sm font-medium text-slate-200">{pdfFile ? pdfFile.name : 'Click to select a PDF file'}</span>
+            <span className="max-w-full break-all text-sm font-medium text-slate-200">{pdfFile ? pdfFile.name : 'Click to select a PDF file'}</span>
             <span className="mt-1 text-xs text-slate-500">Text is extracted page-by-page to preserve exact citations. You can also skip this and enter details manually.</span>
             <input type="file" accept=".pdf,application/pdf" className="hidden" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} disabled={!!createdSession} />
           </label>
           {pdfFile ? (
-            <div className="flex items-center gap-2 text-xs text-teal-300">
-              <FileText className="h-3.5 w-3.5" /> Selected: {pdfFile.name} ({Math.round(pdfFile.size / 1024)} KB)
+            <div className="flex min-w-0 items-start gap-2 break-all text-xs text-teal-300">
+              <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Selected: {pdfFile.name} ({Math.round(pdfFile.size / 1024)} KB)
             </div>
           ) : null}
         </div>
@@ -156,8 +156,8 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady, initial
 
       {createdSession && uploadResult ? (
         <div className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 space-y-4">
-          <div className="flex items-center gap-2 text-emerald-300 text-sm font-semibold">
-            <CheckCircle2 className="h-4 w-4" />
+          <div className="flex min-w-0 items-start gap-2 break-words text-emerald-300 text-sm font-semibold">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             PDF indexed ({uploadResult.page_count} pages, {uploadResult.chunk_count} chunks, {uploadResult.topic_count ?? 0} topics)
           </div>
 
@@ -166,18 +166,18 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady, initial
               <Info className="h-4 w-4 text-sky-400" /> Detected from your material (please confirm)
             </div>
             {lowConfidence ? (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+              <div className="min-w-0 break-words rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
                 Could not confidently identify some fields. Please review and fill them in before continuing.
               </div>
             ) : null}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div><span className="text-slate-400">Subject:</span> <span className="text-slate-100">{detected?.subject || 'Not confidently identified'}</span></div>
-              <div><span className="text-slate-400">Topic:</span> <span className="text-slate-100">{detected?.assignment || 'Not confidently identified'}</span></div>
-              <div><span className="text-slate-400">Language(s):</span> <span className="text-slate-100">{detectedLangs.length ? detectedLangs.join(', ') : 'Not confidently identified'}</span></div>
-              <div><span className="text-slate-400">Confidence:</span> <span className="text-slate-100">{detected?.confidence || 'low'}</span></div>
+            <div className="grid grid-cols-1 gap-3 break-words text-xs sm:grid-cols-2">
+              <div className="min-w-0"><span className="text-slate-400">Subject:</span> <span className="text-slate-100">{detected?.subject || 'Not confidently identified'}</span></div>
+              <div className="min-w-0"><span className="text-slate-400">Topic:</span> <span className="text-slate-100">{detected?.assignment || 'Not confidently identified'}</span></div>
+              <div className="min-w-0"><span className="text-slate-400">Language(s):</span> <span className="text-slate-100">{detectedLangs.length ? detectedLangs.join(', ') : 'Not confidently identified'}</span></div>
+              <div className="min-w-0"><span className="text-slate-400">Confidence:</span> <span className="text-slate-100">{detected?.confidence || 'low'}</span></div>
             </div>
             {detected?.concepts?.length ? (
-              <div className="text-xs"><span className="text-slate-400">Key concepts:</span> <span className="text-slate-200">{detected.concepts.join(', ')}</span></div>
+              <div className="min-w-0 break-words text-xs"><span className="text-slate-400">Key concepts:</span> <span className="text-slate-200">{detected.concepts.join(', ')}</span></div>
             ) : null}
             {detected?.notes?.length ? (
               <ul className="text-[11px] text-slate-400 list-disc pl-4 space-y-0.5">
@@ -187,7 +187,7 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady, initial
           </div>
 
           {mismatch?.is_mismatch ? (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+            <div className="min-w-0 break-words rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
               <div className="font-semibold text-amber-300 mb-1">Language mismatch warning</div>
               <p>{mismatch.message}</p>
               <p className="mt-1 text-amber-200/80">You can change the selected language above before confirming. The session will use the language you confirm.</p>

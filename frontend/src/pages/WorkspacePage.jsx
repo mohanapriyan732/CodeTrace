@@ -152,7 +152,7 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
   if (!detail) {
     return (
       <div className="mx-auto max-w-[1440px] p-6 text-sm text-slate-400">
-        {error ? <span className="text-rose-300">{error}</span> : 'Loading session workspace...'}
+        {error ? <span className="break-words text-rose-300">{error}</span> : 'Loading session workspace...'}
       </div>
     )
   }
@@ -160,9 +160,9 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-charcoal-700 bg-charcoal-900 px-4 py-3">
-        <div>
-          <div className="text-xs font-medium text-teal-400">{detail.session.subject}</div>
-          <h1 className="text-lg font-bold text-slate-100">{detail.session.assignment}</h1>
+        <div className="min-w-0">
+          <div className="break-words text-xs font-medium text-teal-400">{detail.session.subject}</div>
+          <h1 className="break-words text-lg font-bold text-slate-100">{detail.session.assignment}</h1>
         </div>
         <button
           onClick={onOpenReplay}
@@ -173,7 +173,7 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="xl:col-span-5 space-y-3">
+        <div className="min-w-0 xl:col-span-5 space-y-3">
           <CodeEditorPane
             code={code}
             onChangeCode={(val) => {
@@ -192,18 +192,18 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
             onSubmitCode={handleSubmitCode}
           />
           {languageMismatch?.is_mismatch ? (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
-              <div className="font-semibold text-amber-300 mb-1">Language mismatch warning</div>
+            <div className="min-w-0 break-words rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+              <div className="mb-1 font-semibold text-amber-300">Language mismatch warning</div>
               <p>{languageMismatch.message}</p>
               <label className="mt-2 flex items-start gap-2 text-amber-200/90">
-                <input type="checkbox" checked={mismatchAcknowledged} onChange={(e) => setMismatchAcknowledged(e.target.checked)} className="mt-0.5" />
-                <span>I understand this mismatch and want to continue with the selected language ({detail.session.programming_language}).</span>
+                <input type="checkbox" checked={mismatchAcknowledged} onChange={(e) => setMismatchAcknowledged(e.target.checked)} className="mt-0.5 shrink-0" />
+                <span className="min-w-0">I understand this mismatch and want to continue with the selected language ({detail.session.programming_language}).</span>
               </label>
             </div>
           ) : null}
         </div>
 
-        <div className="xl:col-span-4">
+        <div className="min-w-0 xl:col-span-4">
           <VivaInteractionPane
             language={language}
             onChangeLanguage={setLanguage}
@@ -223,7 +223,7 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
           />
         </div>
 
-        <div className="xl:col-span-3">
+        <div className="min-w-0 xl:col-span-3">
           <EvidenceMasteryPane
             documents={detail.documents}
             currentQuestion={currentQuestion}

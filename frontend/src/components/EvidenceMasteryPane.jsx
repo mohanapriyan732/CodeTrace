@@ -3,9 +3,9 @@ import { Award, BookOpen, CheckCircle2, FileWarning, History, RotateCcw, Upload 
 function CitationCard({ title, citation }) {
   if (!citation) return null
   return (
-    <div className="rounded-xl border border-charcoal-700 bg-charcoal-850 p-3.5 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+    <div className="min-w-0 rounded-xl border border-charcoal-700 bg-charcoal-850 p-3.5 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-200">
           <BookOpen className="h-3.5 w-3.5 text-sky-400" />
           {title}
         </span>
@@ -21,18 +21,18 @@ function CitationCard({ title, citation }) {
       </div>
 
       {citation.document_name ? (
-        <div className="text-[11px] font-mono text-slate-400">
+        <div className="break-all text-[11px] font-mono text-slate-400">
           Source: {citation.document_name} {citation.page_number ? `(Page ${citation.page_number})` : ''}
         </div>
       ) : null}
 
       {citation.quote ? (
-        <blockquote className="border-l-2 border-teal-500/60 pl-2.5 text-xs italic text-slate-300">
+        <blockquote className="break-words border-l-2 border-teal-500/60 pl-2.5 text-xs italic text-slate-300">
           “{citation.quote}”
         </blockquote>
       ) : null}
 
-      {citation.note ? <p className="text-[11px] text-amber-300">{citation.note}</p> : null}
+      {citation.note ? <p className="break-words text-[11px] text-amber-300">{citation.note}</p> : null}
     </div>
   )
 }
@@ -88,7 +88,7 @@ export default function EvidenceMasteryPane({
                 key={d.id}
                 className="flex items-center justify-between rounded-lg bg-charcoal-850 px-3 py-2 text-xs border border-charcoal-700/70"
               >
-                <span className="truncate font-medium text-slate-200">{d.filename}</span>
+                <span className="min-w-0 truncate font-medium text-slate-200">{d.filename}</span>
                 <span className="shrink-0 font-mono text-[11px] text-slate-400">
                   {d.page_count}p · {d.chunk_count} chunks
                 </span>
@@ -118,7 +118,7 @@ export default function EvidenceMasteryPane({
               return (
                 <div key={m.concept_tag} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-200">{m.concept_tag}</span>
+                    <span className="min-w-0 break-words font-medium text-slate-200">{m.concept_tag}</span>
                     <span className="font-mono text-slate-300">{m.mastery_score}%</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-charcoal-800">

@@ -35,7 +35,7 @@ function ReviewRow({ item, copy, nowMs, demoEnabled, busy, onReviewNow, onFastFo
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-slate-100">{item.topic_title}</div>
-          <div className="mt-0.5 text-[11px] text-slate-400">
+          <div className="mt-0.5 break-words text-[11px] text-slate-400">
             {copy.material}: {item.material_title || item.session_assignment || '—'}
             <span className="mx-1.5 text-charcoal-600">·</span>
             {copy.lastScore}: {item.last_score ?? '—'}
@@ -185,9 +185,9 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
       </div>
 
       {overviewError ? (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
+        <div className="min-w-0 break-words rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>{overviewError}</span>
+            <span className="min-w-0">{overviewError}</span>
             <button
               type="button"
               onClick={loadOverview}
@@ -400,7 +400,7 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
           ) : sessionsError ? (
             <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{sessionsError}</span>
+                <span className="min-w-0 break-words">{sessionsError}</span>
                 <button
                   type="button"
                   onClick={loadSessions}
@@ -421,9 +421,9 @@ export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate, 
                   key={s.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-charcoal-700/80 bg-charcoal-850 p-3.5 hover:border-teal-500/40 transition"
                 >
-                  <div>
-                    <div className="text-sm font-semibold text-slate-100">{s.assignment}</div>
-                    <div className="mt-0.5 text-xs text-slate-400">
+                  <div className="min-w-0">
+                    <div className="break-words text-sm font-semibold text-slate-100">{s.assignment}</div>
+                    <div className="mt-0.5 break-words text-xs text-slate-400">
                       {s.subject} · <span className="font-mono text-sky-400">{s.programming_language}</span> ·{' '}
                       {s.feedback_language === 'ta' ? 'தமிழ்' : 'English'} · {s.document_count} PDF(s)
                     </div>

@@ -37,11 +37,11 @@ export default function VivaInteractionPane({
   const statusStyle = evaluation ? STATUS_STYLES[evaluation.status] : null
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
+    <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-charcoal-700 pb-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-100">Socratic Viva Examiner</h2>
-          <p className="text-xs text-slate-400">
+        <div className="min-w-0">
+          <h2 className="break-words text-sm font-semibold text-slate-100">Socratic Viva Examiner</h2>
+          <p className="break-words text-xs text-slate-400">
             Line-grounded questioning — hints guide, never spoil.
           </p>
         </div>
@@ -70,7 +70,7 @@ export default function VivaInteractionPane({
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+        <div className="min-w-0 break-words rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
           {error}
         </div>
       ) : null}
@@ -79,9 +79,9 @@ export default function VivaInteractionPane({
         <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-charcoal-700 bg-charcoal-850/60 p-8 text-center">
           <HelpCircle className="mb-3 h-8 w-8 text-sky-400" />
           <p className="text-sm font-medium text-slate-200">Ready for your viva</p>
-          <p className="mt-1 max-w-sm text-xs text-slate-400">
+          <p className="mt-1 max-w-sm break-words text-xs text-slate-400">
             Upload lecture notes (optional or recommended for page-cited grounding), submit your code on the left, and click{' '}
-            <span className="text-sky-300 font-medium">Generate Viva Question</span>.
+            <span className="font-medium text-sky-300">Generate Viva Question</span>.
           </p>
         </div>
       ) : (
@@ -105,7 +105,7 @@ export default function VivaInteractionPane({
               {currentQuestion.target_line}: {currentQuestion.target_line_code}
             </pre>
 
-            <p className="text-sm sm:text-base font-medium leading-relaxed text-slate-100">
+            <p className="break-words text-sm sm:text-base font-medium leading-relaxed text-slate-100">
               {currentQuestion.question}
             </p>
           </div>
@@ -158,7 +158,7 @@ export default function VivaInteractionPane({
               <div className="font-semibold text-amber-300 flex items-center gap-1.5">
                 <Lightbulb className="h-3.5 w-3.5" /> Socratic Hint
               </div>
-              <p className="leading-relaxed">{extraHint.socratic_hint}</p>
+              <p className="break-words leading-relaxed">{extraHint.socratic_hint}</p>
             </div>
           ) : null}
 
@@ -190,7 +190,7 @@ export default function VivaInteractionPane({
                 ) : null}
               </div>
 
-              <p className="text-sm leading-relaxed text-slate-200">{evaluation.feedback}</p>
+              <p className="break-words text-sm leading-relaxed text-slate-200">{evaluation.feedback}</p>
 
               {evaluation.reasoning_checks?.length ? (
                 <div className="space-y-1.5 pt-1">
@@ -205,7 +205,7 @@ export default function VivaInteractionPane({
                       <span className={chk.met ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
                         {chk.met ? '✓' : '✗'}
                       </span>
-                      <div>
+                      <div className="min-w-0 break-words">
                         <div className="font-medium text-slate-200">{chk.point}</div>
                         <div className="text-slate-400">{chk.evidence}</div>
                       </div>
@@ -215,7 +215,7 @@ export default function VivaInteractionPane({
               ) : null}
 
               {evaluation.socratic_hint ? (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+                <div className="min-w-0 break-words rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
                   <span className="font-semibold text-amber-300">Socratic Hint: </span>
                   {evaluation.socratic_hint}
                 </div>
@@ -227,17 +227,17 @@ export default function VivaInteractionPane({
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Source evidence</div>
                     <div className="text-[11px] text-slate-300">Understanding: <span className="font-semibold text-slate-100">{evaluation.evidence.understanding_score}/100</span> ? Coverage: <span className="font-semibold text-slate-100">{evaluation.evidence.evidence_coverage}</span></div>
                   </div>
-                  {evaluation.evidence.summary ? <p className="text-xs text-slate-300">{evaluation.evidence.summary}</p> : null}
+                  {evaluation.evidence.summary ? <p className="break-words text-xs text-slate-300">{evaluation.evidence.summary}</p> : null}
                   {evaluation.evidence.claims?.length ? (
                     <div className="space-y-1.5">
                       {evaluation.evidence.claims.map((c, i) => (
-                        <div key={i} className="rounded-md bg-charcoal-900/70 px-2.5 py-2 text-[11px]">
+                        <div key={i} className="min-w-0 rounded-md bg-charcoal-900/70 px-2.5 py-2 text-[11px]">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className={`rounded px-1.5 py-0.5 font-semibold ${c.label === 'SUPPORTED BY MATERIAL' ? 'bg-emerald-500/15 text-emerald-300' : c.label === 'EXTERNAL KNOWLEDGE' ? 'bg-sky-500/15 text-sky-300' : c.label === 'TECHNICALLY INCORRECT' ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`}>{c.label}</span>
-                            <span className="text-slate-200">{c.claim}</span>
+                            <span className={`max-w-full break-words rounded px-1.5 py-0.5 font-semibold ${c.label === 'SUPPORTED BY MATERIAL' ? 'bg-emerald-500/15 text-emerald-300' : c.label === 'EXTERNAL KNOWLEDGE' ? 'bg-sky-500/15 text-sky-300' : c.label === 'TECHNICALLY INCORRECT' ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`}>{c.label}</span>
+                            <span className="min-w-0 break-words text-slate-200">{c.claim}</span>
                           </div>
-                          {c.explanation ? <div className="mt-1 text-slate-400">{c.explanation}</div> : null}
-                          {c.citation?.verified && c.citation?.page_number ? <div className="mt-1 text-emerald-300">Source: {c.citation.document_name || 'Uploaded material'} (p. {c.citation.page_number})</div> : null}
+                          {c.explanation ? <div className="mt-1 break-words text-slate-400">{c.explanation}</div> : null}
+                          {c.citation?.verified && c.citation?.page_number ? <div className="mt-1 break-words text-emerald-300">Source: {c.citation.document_name || 'Uploaded material'} (p. {c.citation.page_number})</div> : null}
                         </div>
                       ))}
                     </div>
