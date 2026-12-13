@@ -13,7 +13,7 @@ const LANGUAGE_OPTIONS = [
   { value: 'typescript', label: 'TypeScript' },
 ]
 
-export default function SessionSetupPage({ onSessionReady }) {
+export default function SessionSetupPage({ onSessionReady, onStudyReady }) {
   const [subject, setSubject] = useState('')
   const [assignment, setAssignment] = useState('')
   const [programmingLanguage, setProgrammingLanguage] = useState('')
@@ -53,8 +53,6 @@ export default function SessionSetupPage({ onSessionReady }) {
           if (!programmingLanguage && meta.programming_languages?.length) setProgrammingLanguage(meta.programming_languages[0])
         }
         // Stay on page so user can confirm/edit metadata.
-      } else {
-        onSessionReady(session.id)
       }
     } catch (err) {
       setError(err.message)
@@ -63,7 +61,7 @@ export default function SessionSetupPage({ onSessionReady }) {
     }
   }
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (target = 'study') => {
     if (!createdSession) return
     setSavingMeta(true)
     setError('')
@@ -74,7 +72,8 @@ export default function SessionSetupPage({ onSessionReady }) {
         programming_language: programmingLanguage || detected?.programming_languages?.[0] || 'unspecified',
         detected_metadata_confirmed: true,
       })
-      onSessionReady(createdSession.id)
+      if (target === 'viva' || !onStudyReady) onSessionReady(createdSession.id)
+      else onStudyReady(createdSession.id)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -90,7 +89,7 @@ export default function SessionSetupPage({ onSessionReady }) {
       <div>
         <h1 className="text-2xl font-bold text-slate-100">New Study Session</h1>
         <p className="text-sm text-slate-400">
-          Upload your course PDF and CodeTrace will detect the subject, topic, and programming language. You can review and edit before starting.
+          Upload a PDF now (or paste text inside Study Mode). Noevanta extracts topics from any subject, then you can practise material-based questions or the programming viva.
         </p>
       </div>
 
@@ -100,7 +99,7 @@ export default function SessionSetupPage({ onSessionReady }) {
         ) : null}
 
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-slate-300">1. Upload lecture notes / lab manual (PDF)</label>
+          <label className="block text-xs font-medium text-slate-300">1. Upload study material (PDF)</label>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-charcoal-700 bg-charcoal-950 p-6 text-center hover:border-teal-500/50 transition">
             <Upload className="mb-2 h-6 w-6 text-teal-400" />
             <span className="text-sm font-medium text-slate-200">{pdfFile ? pdfFile.name : 'Click to select a PDF file'}</span>
@@ -196,21 +195,31 @@ export default function SessionSetupPage({ onSessionReady }) {
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[11px] text-slate-500">Edit the fields above if needed, then confirm to open the workspace.</p>
-            <button type="button" onClick={handleConfirm} disabled={savingMeta} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:opacity-50 transition">
-              {savingMeta ? 'Saving...' : 'Confirm & open workspace'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <p className="text-[11px] text-slate-500">Edit the fields above if needed, then choose how you want to learn.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => handleConfirm('study')} disabled={savingMeta} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:opacity-50 transition">
+                {savingMeta ? 'Saving...' : 'Start Study Mode'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => handleConfirm('viva')} disabled={savingMeta} className="inline-flex items-center gap-2 rounded-xl border border-charcoal-700 bg-charcoal-800 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-teal-500/40 disabled:opacity-50 transition">
+                Programming Viva
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
 
       {createdSession && !uploadResult ? (
-        <div className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 flex items-center justify-between gap-3">
-          <div className="text-sm text-slate-300">Session created. You can upload a PDF inside the workspace for grounding and detection.</div>
-          <button type="button" onClick={() => onSessionReady(createdSession.id)} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500">
-            Open workspace <ArrowRight className="h-4 w-4" />
-          </button>
+        <div className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-slate-300">Session created. Add material in Study Mode, or open the programming workspace.</div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => (onStudyReady || onSessionReady)(createdSession.id)} className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500">
+              Open Study Mode <ArrowRight className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => onSessionReady(createdSession.id)} className="inline-flex items-center gap-2 rounded-xl border border-charcoal-700 bg-charcoal-800 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-teal-500/40">
+              Programming Viva
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

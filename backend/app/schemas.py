@@ -332,7 +332,10 @@ class DashboardOverviewResponse(BaseModel):
     total_documents: int
     total_questions: int
     total_attempts: int
+    total_study_attempts: int = 0
+    repaired_misconceptions: int = 0
     status_breakdown: dict[str, int]
+    study_status_breakdown: dict[str, int] = Field(default_factory=dict)
     average_mastery: float | None
     top_concepts: list[dict]
 
@@ -340,3 +343,252 @@ class DashboardOverviewResponse(BaseModel):
 class ReplayAnalyzeRequest(BaseModel):
     session_id: str
     language: Language | None = None
+
+
+# ---- Material-first Study Mode ----
+
+
+class StudyQuestionType(str, Enum):
+    EXPLAIN = "explain"
+    WHY = "why"
+    WHAT_IF = "what_if"
+    COMPARE = "compare"
+    SPOT_MISTAKE = "spot_mistake"
+    APPLY = "apply"
+    PREDICT = "predict"
+    ANALYSE = "analyse"
+    REPAIR = "repair"
+
+
+class Difficulty(str, Enum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class LLMTopicItem(BaseModel):
+    title: str = Field(..., min_length=2, max_length=120)
+    summary: str = Field("", max_length=600)
+    concepts: list[str] = Field(default_factory=list, max_length=8)
+    page_start: int = Field(..., ge=1)
+    page_end: int = Field(..., ge=1)
+    confidence: str = "medium"
+
+
+class LLMTopicExtractionOutput(BaseModel):
+    document_title: str = Field(..., min_length=1, max_length=160)
+    subject: str = Field(..., min_length=2, max_length=80)
+    topics: list[LLMTopicItem] = Field(..., min_length=1, max_length=12)
+
+
+class LLMStudyQuestionOutput(BaseModel):
+    question: str = Field(..., min_length=10, max_length=1400)
+    question_type: str = Field(..., min_length=3, max_length=30)
+    concept_tag: str = Field(..., min_length=1, max_length=100)
+    difficulty: str = Field(..., min_length=3, max_length=20)
+    expected_reasoning_points: list[str] = Field(..., min_length=1, max_length=6)
+    required_points: list[str] = Field(default_factory=list, max_length=6)
+    acceptable_alternatives: list[str] = Field(default_factory=list, max_length=5)
+    common_misconceptions: list[str] = Field(default_factory=list, max_length=5)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+    covered_in_notes: bool = False
+
+
+class LLMStudyEvaluationOutput(BaseModel):
+    status: EvaluationStatus
+    feedback: str = Field(..., min_length=5)
+    reasoning_quality: str = "developing"
+    correct_points: list[str] = Field(default_factory=list, max_length=8)
+    missing_points: list[str] = Field(default_factory=list, max_length=8)
+    incorrect_claims: list[str] = Field(default_factory=list, max_length=8)
+    reasoning_checks: list[LLMReasoningCheck] = Field(..., min_length=1)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+    socratic_hint: str | None = None
+    misconception_summary: str | None = None
+    understanding_score: int | None = Field(default=None, ge=0, le=100)
+    evidence_coverage: str | None = None
+    claims: list[EvidenceClaim] = Field(default_factory=list)
+
+
+class LLMAskEvidence(BaseModel):
+    chunk_id: str = Field(..., min_length=1, max_length=200)
+    page_number: int | None = Field(default=None, ge=1)
+    quote: str = ""
+
+
+class LLMAskOutput(BaseModel):
+    answer: str = Field(..., min_length=1, max_length=3000)
+    sufficient_evidence: bool = False
+    evidence: list[LLMAskEvidence] = Field(default_factory=list, max_length=6)
+    reason: str = Field("", max_length=500)
+
+
+class LLMRepairOutput(BaseModel):
+    question: str = Field(..., min_length=10, max_length=900)
+    concept_tag: str = Field(..., min_length=1, max_length=100)
+    expected_reasoning_points: list[str] = Field(..., min_length=1, max_length=6)
+    cited_chunk_id: str | None = None
+    cited_page_number: int | None = Field(default=None, ge=1)
+    source_quote: str = ""
+
+
+class TextIngestRequest(BaseModel):
+    title: str = Field("Pasted study notes", min_length=1, max_length=160)
+    text: str = Field(..., min_length=40, max_length=500000)
+
+
+class TopicResponse(BaseModel):
+    topic_id: str
+    document_id: str
+    document_name: str
+    title: str
+    subject: str | None = None
+    summary: str = ""
+    concepts: list[str] = Field(default_factory=list)
+    page_start: int | None = None
+    page_end: int | None = None
+    confidence: str = "medium"
+    source: str = "heuristic"
+    mastery_score: int | None = None
+
+
+class StudyTopicsResponse(BaseModel):
+    session_id: str
+    topics: list[TopicResponse]
+    documents: list[dict]
+    note: str | None = None
+
+
+class StudyGenerateRequest(BaseModel):
+    topic_id: str | None = None
+    concept: str | None = Field(default=None, max_length=100)
+    question_type: StudyQuestionType | None = None
+    difficulty: Difficulty | None = None
+    language: Language | None = None
+    focus_weak: bool = False
+
+
+class StudyQuestionResponse(BaseModel):
+    question_id: str
+    session_id: str
+    topic_id: str | None = None
+    concept_tag: str
+    question: str
+    question_type: str
+    difficulty: str
+    expected_reasoning_points: list[str]
+    citation: VerifiedCitation
+    language: Language
+    difficulty_reason: str = ""
+    generation_source: str = "ai"
+    parent_attempt_id: str | None = None
+    created_at: datetime
+
+
+class StudyEvaluateRequest(BaseModel):
+    question_id: str
+    student_answer: str = Field(..., min_length=2, max_length=8000)
+    language: Language | None = None
+    repair_of_attempt_id: str | None = None
+
+
+class StudyRepairRequest(BaseModel):
+    attempt_id: str
+    language: Language | None = None
+
+
+class TopicUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=120)
+    summary: str | None = Field(default=None, max_length=600)
+    concepts: list[str] | None = Field(default=None, max_length=8)
+    subject: str | None = Field(default=None, max_length=80)
+
+
+class LanguageUpdateRequest(BaseModel):
+    language: Language
+
+
+class LLMCritiqueOutput(BaseModel):
+    justified: bool
+    corrected_status: EvaluationStatus
+    reason: str = Field("", max_length=500)
+
+
+class StudyEvaluateResponse(BaseModel):
+    attempt_id: str
+    question_id: str
+    session_id: str
+    status: EvaluationStatus
+    score_delta: int
+    concept_tag: str
+    updated_mastery_score: int
+    feedback: str
+    reasoning_quality: str = "developing"
+    correct_points: list[str] = Field(default_factory=list)
+    missing_points: list[str] = Field(default_factory=list)
+    incorrect_claims: list[str] = Field(default_factory=list)
+    reasoning_checks: list[LLMReasoningCheck]
+    citation: VerifiedCitation
+    socratic_hint: str | None = None
+    misconception_summary: str | None = None
+    evidence: EvidenceAssessment | None = None
+    repair_question: StudyQuestionResponse | None = None
+    repaired: bool = False
+    created_at: datetime
+
+
+class StudyAskRequest(BaseModel):
+    question: str = Field(..., min_length=3, max_length=1200)
+    language: Language | None = None
+
+
+class StudyAskResponse(BaseModel):
+    refused: bool
+    answer: str
+    citations: list[VerifiedCitation] = Field(default_factory=list)
+    reason: str = ""
+    evidence_coverage: str = "INSUFFICIENT EVIDENCE"
+    retrieved_count: int = 0
+
+
+class ReviewItemResponse(BaseModel):
+    concept_tag: str
+    mastery_score: int
+    attempts_count: int
+    last_status: EvaluationStatus | None = None
+    next_review_at: datetime | None = None
+    review_interval_days: int = 1
+    due: bool = False
+
+
+class ReceiptConcept(BaseModel):
+    concept_tag: str
+    mastery_score: int
+    attempts_count: int
+    last_status: EvaluationStatus | None = None
+    verified_sources: list[VerifiedCitation] = Field(default_factory=list)
+    correct_points: list[str] = Field(default_factory=list)
+    missing_points: list[str] = Field(default_factory=list)
+
+
+class UnderstandingReceiptResponse(BaseModel):
+    session_id: str
+    subject: str
+    assignment: str
+    generated_at: datetime
+    total_study_attempts: int
+    total_viva_attempts: int
+    concepts: list[ReceiptConcept]
+    strengths: list[str]
+    weak_concepts: list[str]
+    recommended_actions: list[str]
+    verified_citation_count: int
+
+
+class DeleteResourceResponse(BaseModel):
+    deleted: bool
+    id: str

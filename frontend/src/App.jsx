@@ -4,6 +4,7 @@ import ExecutionReplay from './components/ExecutionReplay'
 import DashboardPage from './pages/DashboardPage'
 import LandingPage from './pages/LandingPage'
 import SessionSetupPage from './pages/SessionSetupPage'
+import StudyPage from './pages/StudyPage'
 import WorkspacePage from './pages/WorkspacePage'
 import ErrorBoundary from './components/ErrorBoundary'
 import { api } from './api/client'
@@ -26,7 +27,7 @@ export default function App() {
   const [route, setRoute] = useState(() => currentLocation().route)
   const [activeSessionId, setActiveSessionId] = useState(() => {
     const location = currentLocation()
-    if (location.route === 'workspace') return location.sessionId
+    if (location.route === 'workspace' || location.route === 'study') return location.sessionId
     return readStoredSessionId()
   })
 
@@ -44,12 +45,12 @@ export default function App() {
       let targetRoute = nextRoute
       let targetSessionId = options.sessionId || activeSessionId || null
 
-      if (targetRoute === 'workspace' && !targetSessionId) {
+      if ((targetRoute === 'workspace' || targetRoute === 'study') && !targetSessionId) {
         targetRoute = 'setup'
       }
 
       setRoute(targetRoute)
-      if (targetRoute === 'workspace') {
+      if (targetRoute === 'workspace' || targetRoute === 'study') {
         setActiveSessionId(targetSessionId)
       }
 
@@ -68,7 +69,7 @@ export default function App() {
     const handlePopState = () => {
       const location = routeFromPath(window.location.pathname)
       setRoute(location.route)
-      if (location.route === 'workspace') {
+      if (location.route === 'workspace' || location.route === 'study') {
         setActiveSessionId(location.sessionId)
       }
     }
@@ -79,7 +80,7 @@ export default function App() {
   // Validate the session that a workspace route points at. Only stale sessions
   // are cleared; a missing or blocked owner cookie falls back to session setup.
   useEffect(() => {
-    if (route !== 'workspace' || !activeSessionId) return
+    if ((route !== 'workspace' && route !== 'study') || !activeSessionId) return
     let cancelled = false
     api
       .getSessionDetail(activeSessionId)
@@ -105,6 +106,14 @@ export default function App() {
     [navigate],
   )
 
+  const handleOpenStudy = useCallback(
+    (sessionId) => {
+      if (!sessionId) return
+      navigate('study', { sessionId })
+    },
+    [navigate],
+  )
+
   return (
     <div className="min-h-screen bg-charcoal-950 text-slate-100 flex flex-col">
       <Navbar route={route} onNavigate={navigate} activeSessionId={activeSessionId} />
@@ -115,13 +124,24 @@ export default function App() {
         ) : null}
         {route === 'dashboard' ? (
           <ErrorBoundary>
-            <DashboardPage onOpenSession={handleOpenSession} onNavigate={navigate} />
+            <DashboardPage onOpenSession={handleOpenSession} onOpenStudy={handleOpenStudy} onNavigate={navigate} />
           </ErrorBoundary>
         ) : null}
-        {route === 'setup' ? <SessionSetupPage onSessionReady={handleOpenSession} /> : null}
+        {route === 'setup' || (route === 'study' && !activeSessionId) ? (
+          <SessionSetupPage onSessionReady={handleOpenSession} onStudyReady={handleOpenStudy} />
+        ) : null}
         {route === 'workspace' && activeSessionId ? (
           <ErrorBoundary>
             <WorkspacePage sessionId={activeSessionId} onOpenReplay={() => navigate('replay')} />
+          </ErrorBoundary>
+        ) : null}
+        {route === 'study' && activeSessionId ? (
+          <ErrorBoundary>
+            <StudyPage
+              sessionId={activeSessionId}
+              onOpenViva={() => navigate('workspace', { sessionId: activeSessionId })}
+              onSessionDeleted={() => navigate('landing')}
+            />
           </ErrorBoundary>
         ) : null}
         {route === 'replay' ? (

@@ -104,31 +104,45 @@ def test_missing_keys_are_skipped():
     assert "No AI provider" in exc.value.message
 
 
-def test_invalid_credentials_do_not_fail_over():
+def test_invalid_credentials_fail_over_to_next_provider():
     gemini = FakeProvider(GeminiServiceError("invalid key", status_code=401))
     groq = FakeProvider(viva_output())
     openrouter = FakeProvider(viva_output())
     manager = manager_for(gemini, groq, openrouter)
 
-    with pytest.raises(GeminiServiceError) as exc:
-        manager.generate_structured("sys", "user", LLMVivaQuestionOutput)
+    result = manager.generate_structured("sys", "user", LLMVivaQuestionOutput)
 
-    assert exc.value.status_code == 401
-    assert groq.calls == 0
+    assert result.target_line == 9
+    assert groq.calls == 1
     assert openrouter.calls == 0
+    # Bad credentials are cooled down instead of being retried on every request.
+    assert manager._cooldown_active("gemini") is True
 
 
-def test_bad_request_does_not_fail_over():
+def test_provider_specific_bad_request_fails_over():
     gemini = FakeProvider(GeminiServiceError("bad request", status_code=400))
     groq = FakeProvider(viva_output())
     openrouter = FakeProvider(viva_output())
     manager = manager_for(gemini, groq, openrouter)
 
+    result = manager.generate_structured("sys", "user", LLMVivaQuestionOutput)
+
+    assert result.target_line == 9
+    assert groq.calls == 1
+
+
+def test_all_providers_rejecting_returns_clear_error():
+    gemini = FakeProvider(GeminiServiceError("invalid key", status_code=401))
+    groq = FakeProvider(GeminiServiceError("invalid key", status_code=401))
+    openrouter = FakeProvider(GeminiServiceError("invalid key", status_code=401))
+    manager = manager_for(gemini, groq, openrouter)
+
     with pytest.raises(GeminiServiceError) as exc:
         manager.generate_structured("sys", "user", LLMVivaQuestionOutput)
 
-    assert exc.value.status_code == 400
-    assert groq.calls == 0
+    assert exc.value.status_code == 503
+    assert "rejected" in exc.value.message
+    assert "gemini: 401" in exc.value.message
 
 
 def test_malformed_output_try_next_provider():
@@ -193,6 +207,36 @@ def test_openai_compatible_provider_parses_structured_json(monkeypatch):
     monkeypatch.setattr("app.services.ai_provider_manager.httpx.post", fake_post)
     result = provider.generate_structured("sys", "user", LLMVivaQuestionOutput)
     assert result.target_line == 9
+
+
+def test_openai_provider_retries_without_response_format(monkeypatch):
+    provider = OpenAICompatibleProvider(
+        name="groq",
+        base_url="https://example.invalid/v1",
+        api_key="test-key",
+        model="test-model",
+        timeout_seconds=10,
+    )
+    sent: list[dict] = []
+
+    def fake_post(*args, **kwargs):
+        sent.append(kwargs["json"])
+        request = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+        if len(sent) == 1:
+            return httpx.Response(400, json={"error": "response_format unsupported"}, request=request)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": viva_output().model_dump_json()}}]},
+            request=request,
+        )
+
+    monkeypatch.setattr("app.services.ai_provider_manager.httpx.post", fake_post)
+    result = provider.generate_structured("sys", "user", LLMVivaQuestionOutput)
+
+    assert result.target_line == 9
+    assert "response_format" in sent[0]
+    assert "response_format" not in sent[1]
+    assert "Return ONLY one valid JSON object" in sent[1]["messages"][0]["content"]
 
 
 def test_openai_compatible_provider_rejects_malformed_json(monkeypatch):

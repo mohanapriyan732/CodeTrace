@@ -4,7 +4,7 @@ import sqlite3
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
@@ -17,7 +17,9 @@ from app.schemas import (
     EvaluationStatus,
     Language,
     LLMReasoningCheck,
+    ReviewItemResponse,
     SessionResponse,
+    StudyQuestionResponse,
     VerifiedCitation,
     VivaQuestionResponse,
 )
@@ -81,6 +83,7 @@ class Database:
                     page_count INTEGER NOT NULL,
                     chunk_count INTEGER NOT NULL,
                     embedding_provider TEXT NOT NULL,
+                    source_type TEXT NOT NULL DEFAULT 'pdf',
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
                 );
@@ -155,10 +158,80 @@ class Database:
                     partial_count INTEGER NOT NULL DEFAULT 0,
                     misconception_count INTEGER NOT NULL DEFAULT 0,
                     last_status TEXT,
+                    review_interval_days INTEGER NOT NULL DEFAULT 1,
+                    review_count INTEGER NOT NULL DEFAULT 0,
+                    next_review_at TEXT,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (session_id, concept_tag),
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS document_topics (
+                    id TEXT PRIMARY KEY,
+                    document_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    subject TEXT,
+                    summary TEXT NOT NULL DEFAULT '',
+                    concepts_json TEXT NOT NULL,
+                    page_start INTEGER,
+                    page_end INTEGER,
+                    confidence TEXT NOT NULL DEFAULT 'medium',
+                    source TEXT NOT NULL DEFAULT 'heuristic',
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_topics_session ON document_topics(session_id);
+
+                CREATE TABLE IF NOT EXISTS study_questions (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    topic_id TEXT,
+                    concept_tag TEXT NOT NULL,
+                    question TEXT NOT NULL,
+                    question_type TEXT NOT NULL,
+                    difficulty TEXT NOT NULL,
+                    expected_reasoning_json TEXT NOT NULL,
+                    rubric_json TEXT,
+                    citation_json TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    difficulty_reason TEXT NOT NULL DEFAULT '',
+                    generation_source TEXT NOT NULL DEFAULT 'ai',
+                    parent_attempt_id TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+                    FOREIGN KEY (topic_id) REFERENCES document_topics(id) ON DELETE SET NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_study_questions_session ON study_questions(session_id);
+
+                CREATE TABLE IF NOT EXISTS study_attempts (
+                    id TEXT PRIMARY KEY,
+                    question_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    student_answer TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    score_delta INTEGER NOT NULL,
+                    feedback TEXT NOT NULL,
+                    reasoning_checks_json TEXT NOT NULL,
+                    citation_json TEXT NOT NULL,
+                    socratic_hint TEXT,
+                    misconception_summary TEXT,
+                    reasoning_quality TEXT NOT NULL DEFAULT 'developing',
+                    correct_points_json TEXT,
+                    missing_points_json TEXT,
+                    incorrect_claims_json TEXT,
+                    evidence_json TEXT,
+                    repair_of_attempt_id TEXT,
+                    repaired INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (question_id) REFERENCES study_questions(id) ON DELETE CASCADE,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_study_attempts_session ON study_attempts(session_id);
                 """
             )
             session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
@@ -177,6 +250,19 @@ class Database:
             attempt_columns = {row["name"] for row in conn.execute("PRAGMA table_info(answer_attempts)").fetchall()}
             if "evidence_json" not in attempt_columns:
                 conn.execute("ALTER TABLE answer_attempts ADD COLUMN evidence_json TEXT")
+
+            document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
+            if "source_type" not in document_columns:
+                conn.execute("ALTER TABLE documents ADD COLUMN source_type TEXT NOT NULL DEFAULT 'pdf'")
+
+            mastery_columns = {row["name"] for row in conn.execute("PRAGMA table_info(concept_mastery)").fetchall()}
+            for col, ddl in {
+                "review_interval_days": "ALTER TABLE concept_mastery ADD COLUMN review_interval_days INTEGER NOT NULL DEFAULT 1",
+                "review_count": "ALTER TABLE concept_mastery ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0",
+                "next_review_at": "ALTER TABLE concept_mastery ADD COLUMN next_review_at TEXT",
+            }.items():
+                if col not in mastery_columns:
+                    conn.execute(ddl)
 
     def create_session(
         self,
@@ -272,6 +358,14 @@ class Database:
                 (detected_subject, detected_assignment, json.dumps(detected_programming_languages), json.dumps(detected_concepts), detection_confidence, session_id),
             )
 
+    def update_session_language(self, session_id: str, language: Language) -> SessionResponse | None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE sessions SET feedback_language = ? WHERE id = ?",
+                (language.value, session_id),
+            )
+        return self.get_session(session_id)
+
     def update_session_metadata(self, session_id: str, *, subject: str, assignment: str, programming_language: str, detected_metadata_confirmed: bool) -> SessionResponse | None:
         with self.connect() as conn:
             conn.execute(
@@ -293,15 +387,16 @@ class Database:
         chunks: list[DocumentChunk],
         embeddings: np.ndarray,
         embedding_provider: str,
+        source_type: str = "pdf",
     ) -> None:
         now = _utc_now()
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO documents (id, session_id, filename, page_count, chunk_count, embedding_provider, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (id, session_id, filename, page_count, chunk_count, embedding_provider, source_type, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (document_id, session_id, filename, page_count, len(chunks), embedding_provider, now),
+                (document_id, session_id, filename, page_count, len(chunks), embedding_provider, source_type, now),
             )
             for chunk, vec in zip(chunks, embeddings):
                 conn.execute(
@@ -327,10 +422,84 @@ class Database:
     def list_documents(self, session_id: str) -> list[dict]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id, session_id, filename, page_count, chunk_count, embedding_provider, created_at FROM documents WHERE session_id = ? ORDER BY created_at DESC",
+                "SELECT id, session_id, filename, page_count, chunk_count, embedding_provider, source_type, created_at FROM documents WHERE session_id = ? ORDER BY created_at DESC",
                 (session_id,),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def get_document(self, session_id: str, document_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM documents WHERE id = ? AND session_id = ?",
+                (document_id, session_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_session_documents(self, session_id: str) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, filename, source_type FROM documents WHERE session_id = ?",
+                (session_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_document(self, session_id: str, document_id: str) -> bool:
+        """Delete a document and every derived row while preserving other documents."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT id FROM documents WHERE id = ? AND session_id = ?",
+                (document_id, session_id),
+            ).fetchone()
+            if not row:
+                return False
+            topic_ids = [
+                r["id"]
+                for r in conn.execute(
+                    "SELECT id FROM document_topics WHERE document_id = ? AND session_id = ?",
+                    (document_id, session_id),
+                ).fetchall()
+            ]
+            # Remove every learning record derived from this document: questions tied
+            # to its topics, and questions/attempts whose verified citation points at it.
+            if topic_ids:
+                placeholders = ",".join("?" for _ in topic_ids)
+                condition = f"(topic_id IN ({placeholders}) OR json_extract(citation_json, '$.document_id') = ?)"
+                params: list[object] = [*topic_ids, document_id]
+            else:
+                condition = "(json_extract(citation_json, '$.document_id') = ?)"
+                params = [document_id]
+            conn.execute(
+                f"""
+                DELETE FROM study_attempts
+                WHERE session_id = ? AND question_id IN (
+                    SELECT id FROM study_questions WHERE session_id = ? AND {condition}
+                )
+                """,
+                (session_id, session_id, *params),
+            )
+            conn.execute(
+                f"DELETE FROM study_questions WHERE session_id = ? AND {condition}",
+                (session_id, *params),
+            )
+            conn.execute(
+                "DELETE FROM answer_attempts WHERE session_id = ? AND json_extract(citation_json, '$.document_id') = ?",
+                (session_id, document_id),
+            )
+            conn.execute(
+                "DELETE FROM viva_questions WHERE session_id = ? AND json_extract(citation_json, '$.document_id') = ?",
+                (session_id, document_id),
+            )
+            conn.execute("DELETE FROM document_topics WHERE document_id = ?", (document_id,))
+            conn.execute("DELETE FROM documents WHERE id = ? AND session_id = ?", (document_id, session_id))
+        return True
+
+    def delete_session(self, session_id: str) -> bool:
+        with self.connect() as conn:
+            row = conn.execute("SELECT id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            if not row:
+                return False
+            conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        return True
 
     def get_session_chunks(self, session_id: str) -> tuple[list[DocumentChunk], np.ndarray | None, str]:
         with self.connect() as conn:
@@ -367,6 +536,223 @@ class Database:
         if len(dims) != 1:
             return chunks, None, "local-tfidf-ngram"
         return chunks, np.array(vecs, dtype=np.float32), provider
+
+    # ---- Material-first study mode ----
+
+    def save_topics(
+        self,
+        session_id: str,
+        document_id: str,
+        document_title: str,
+        subject: str,
+        topics: list[dict],
+        source: str,
+        confidence: str,
+    ) -> list[dict]:
+        now = _utc_now()
+        saved: list[dict] = []
+        with self.connect() as conn:
+            conn.execute(
+                "DELETE FROM document_topics WHERE document_id = ? AND session_id = ?",
+                (document_id, session_id),
+            )
+            for topic in topics:
+                topic_id = str(uuid.uuid4())[:12]
+                concepts = [str(c)[:120] for c in (topic.get("concepts") or [])][:8]
+                conn.execute(
+                    """
+                    INSERT INTO document_topics (
+                        id, document_id, session_id, title, subject, summary, concepts_json,
+                        page_start, page_end, confidence, source, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        topic_id,
+                        document_id,
+                        session_id,
+                        str(topic.get("title") or document_title)[:120],
+                        (subject or "")[:80],
+                        str(topic.get("summary") or "")[:600],
+                        json.dumps(concepts),
+                        topic.get("page_start"),
+                        topic.get("page_end"),
+                        str(topic.get("confidence") or confidence or "medium")[:20],
+                        source,
+                        now,
+                    ),
+                )
+                saved.append(
+                    {
+                        "topic_id": topic_id,
+                        "document_id": document_id,
+                        "document_name": document_title,
+                        "title": str(topic.get("title") or document_title)[:120],
+                        "subject": subject,
+                        "summary": str(topic.get("summary") or "")[:600],
+                        "concepts": concepts,
+                        "page_start": topic.get("page_start"),
+                        "page_end": topic.get("page_end"),
+                        "confidence": str(topic.get("confidence") or confidence or "medium")[:20],
+                        "source": source,
+                    }
+                )
+        return saved
+
+    def list_topics(self, session_id: str) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT t.*, d.filename AS document_name
+                FROM document_topics t
+                JOIN documents d ON d.id = t.document_id
+                WHERE t.session_id = ?
+                ORDER BY d.created_at DESC, t.page_start ASC, t.created_at ASC
+                """,
+                (session_id,),
+            ).fetchall()
+        topics: list[dict] = []
+        for r in rows:
+            try:
+                concepts = json.loads(r["concepts_json"])
+            except Exception:
+                concepts = []
+            topics.append(
+                {
+                    "topic_id": r["id"],
+                    "document_id": r["document_id"],
+                    "document_name": r["document_name"],
+                    "title": r["title"],
+                    "subject": r["subject"],
+                    "summary": r["summary"],
+                    "concepts": concepts,
+                    "page_start": r["page_start"],
+                    "page_end": r["page_end"],
+                    "confidence": r["confidence"],
+                    "source": r["source"],
+                }
+            )
+        return topics
+
+    def get_topic(self, session_id: str, topic_id: str) -> dict | None:
+        return next((t for t in self.list_topics(session_id) if t["topic_id"] == topic_id), None)
+
+    def save_study_question(
+        self,
+        session_id: str,
+        topic_id: str | None,
+        concept_tag: str,
+        question: str,
+        question_type: str,
+        difficulty: str,
+        expected_reasoning_points: list[str],
+        rubric: dict,
+        citation: VerifiedCitation,
+        language: Language,
+        difficulty_reason: str = "",
+        generation_source: str = "ai",
+        parent_attempt_id: str | None = None,
+    ) -> StudyQuestionResponse:
+        qid = str(uuid.uuid4())[:12]
+        now = _utc_now()
+        concept_tag = normalize_concept_tag(concept_tag)
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO study_questions (
+                    id, session_id, topic_id, concept_tag, question, question_type, difficulty,
+                    expected_reasoning_json, rubric_json, citation_json, language,
+                    difficulty_reason, generation_source, parent_attempt_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    qid,
+                    session_id,
+                    topic_id,
+                    concept_tag,
+                    question,
+                    question_type,
+                    difficulty,
+                    json.dumps(expected_reasoning_points),
+                    json.dumps(rubric or {}),
+                    citation.model_dump_json(),
+                    language.value,
+                    difficulty_reason,
+                    generation_source,
+                    parent_attempt_id,
+                    now,
+                ),
+            )
+        return StudyQuestionResponse(
+            question_id=qid,
+            session_id=session_id,
+            topic_id=topic_id,
+            concept_tag=concept_tag,
+            question=question,
+            question_type=question_type,
+            difficulty=difficulty,
+            expected_reasoning_points=expected_reasoning_points,
+            citation=citation,
+            language=language,
+            difficulty_reason=difficulty_reason,
+            generation_source=generation_source,
+            parent_attempt_id=parent_attempt_id,
+            created_at=datetime.fromisoformat(now),
+        )
+
+    def get_study_question(self, question_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM study_questions WHERE id = ?", (question_id,)).fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["expected_reasoning_points"] = json.loads(row["expected_reasoning_json"])
+        data["rubric"] = json.loads(row["rubric_json"]) if row["rubric_json"] else {}
+        data["citation"] = VerifiedCitation.model_validate_json(row["citation_json"])
+        return data
+
+    def list_study_questions(self, session_id: str) -> list[StudyQuestionResponse]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM study_questions WHERE session_id = ? ORDER BY created_at DESC",
+                (session_id,),
+            ).fetchall()
+        return [
+            StudyQuestionResponse(
+                question_id=r["id"],
+                session_id=r["session_id"],
+                topic_id=r["topic_id"],
+                concept_tag=r["concept_tag"],
+                question=r["question"],
+                question_type=r["question_type"],
+                difficulty=r["difficulty"],
+                expected_reasoning_points=json.loads(r["expected_reasoning_json"]),
+                citation=VerifiedCitation.model_validate_json(r["citation_json"]),
+                language=Language(r["language"]),
+                difficulty_reason=r["difficulty_reason"],
+                generation_source=r["generation_source"],
+                parent_attempt_id=r["parent_attempt_id"],
+                created_at=datetime.fromisoformat(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def get_recent_study_questions(self, session_id: str, concept_tag: str | None = None, limit: int = 6) -> list[str]:
+        with self.connect() as conn:
+            if concept_tag:
+                rows = conn.execute(
+                    """
+                    SELECT question FROM study_questions
+                    WHERE session_id = ? AND concept_tag = ?
+                    ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (session_id, normalize_concept_tag(concept_tag), limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT question FROM study_questions WHERE session_id = ? ORDER BY created_at DESC LIMIT ?",
+                    (session_id, limit),
+                ).fetchall()
+        return [r["question"] for r in rows]
 
     def save_code(self, session_id: str, language: str, code: str) -> CodeSubmitResponse:
         code_id = str(uuid.uuid4())[:12]
@@ -488,6 +874,79 @@ class Database:
             for r in rows
         ]
 
+    def _apply_mastery(
+        self,
+        conn: sqlite3.Connection,
+        session_id: str,
+        concept_tag: str,
+        status: EvaluationStatus,
+        score_delta: int,
+        now: str,
+    ) -> int:
+        concept_tag = normalize_concept_tag(concept_tag)
+        existing = conn.execute(
+            "SELECT * FROM concept_mastery WHERE session_id = ? AND concept_tag = ?",
+            (session_id, concept_tag),
+        ).fetchone()
+
+        base_score = existing["mastery_score"] if existing else 50
+        new_score = max(0, min(100, base_score + score_delta))
+        attempts_count = (existing["attempts_count"] if existing else 0) + 1
+        mastered_count = (existing["mastered_count"] if existing else 0) + (1 if status == EvaluationStatus.MASTERED else 0)
+        partial_count = (existing["partial_count"] if existing else 0) + (1 if status == EvaluationStatus.PARTIAL else 0)
+        misconception_count = (existing["misconception_count"] if existing else 0) + (
+            1 if status == EvaluationStatus.MISCONCEPTION else 0
+        )
+        previous_reviews = (existing["review_count"] if existing else 0) or 0
+
+        # Simple spaced-repetition schedule: 1 -> 3 -> 7 -> 14 days. A miss resets to 1 day.
+        if status == EvaluationStatus.MISCONCEPTION:
+            interval = 1
+            review_count = 0
+        elif status == EvaluationStatus.PARTIAL:
+            interval = 3 if previous_reviews >= 2 else 1
+            review_count = previous_reviews + 1
+        else:
+            interval = (1, 3, 7, 14)[min(previous_reviews, 3)]
+            review_count = previous_reviews + 1
+        next_review = (datetime.fromisoformat(now) + timedelta(days=interval)).isoformat()
+
+        conn.execute(
+            """
+            INSERT INTO concept_mastery (
+                session_id, concept_tag, mastery_score, attempts_count,
+                mastered_count, partial_count, misconception_count, last_status,
+                review_interval_days, review_count, next_review_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id, concept_tag) DO UPDATE SET
+                mastery_score = excluded.mastery_score,
+                attempts_count = excluded.attempts_count,
+                mastered_count = excluded.mastered_count,
+                partial_count = excluded.partial_count,
+                misconception_count = excluded.misconception_count,
+                last_status = excluded.last_status,
+                review_interval_days = excluded.review_interval_days,
+                review_count = excluded.review_count,
+                next_review_at = excluded.next_review_at,
+                updated_at = excluded.updated_at
+            """,
+            (
+                session_id,
+                concept_tag,
+                new_score,
+                attempts_count,
+                mastered_count,
+                partial_count,
+                misconception_count,
+                status.value,
+                interval,
+                review_count,
+                next_review,
+                now,
+            ),
+        )
+        return new_score
+
     def record_attempt_and_update_mastery(
         self,
         question_id: str,
@@ -532,48 +991,194 @@ class Database:
                 ),
             )
 
-            existing = conn.execute(
-                "SELECT * FROM concept_mastery WHERE session_id = ? AND concept_tag = ?",
-                (session_id, concept_tag),
-            ).fetchone()
+            new_score = self._apply_mastery(conn, session_id, concept_tag, status, score_delta, now)
+        return attempt_id, new_score, datetime.fromisoformat(now)
 
-            base_score = existing["mastery_score"] if existing else 50
-            new_score = max(0, min(100, base_score + score_delta))
-            attempts_count = (existing["attempts_count"] if existing else 0) + 1
-            mastered_count = (existing["mastered_count"] if existing else 0) + (1 if status == EvaluationStatus.MASTERED else 0)
-            partial_count = (existing["partial_count"] if existing else 0) + (1 if status == EvaluationStatus.PARTIAL else 0)
-            misconception_count = (existing["misconception_count"] if existing else 0) + (
-                1 if status == EvaluationStatus.MISCONCEPTION else 0
-            )
-
+    def record_study_attempt(
+        self,
+        question_id: str,
+        session_id: str,
+        concept_tag: str,
+        student_answer: str,
+        status: EvaluationStatus,
+        score_delta: int,
+        feedback: str,
+        reasoning_checks: list[LLMReasoningCheck],
+        citation: VerifiedCitation,
+        socratic_hint: str | None,
+        misconception_summary: str | None,
+        reasoning_quality: str,
+        correct_points: list[str],
+        missing_points: list[str],
+        incorrect_claims: list[str],
+        evidence: dict | None,
+        repair_of_attempt_id: str | None = None,
+    ) -> tuple[str, int, datetime, bool]:
+        concept_tag = normalize_concept_tag(concept_tag)
+        attempt_id = str(uuid.uuid4())[:12]
+        now = _utc_now()
+        repaired = False
+        with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO concept_mastery (
-                    session_id, concept_tag, mastery_score, attempts_count,
-                    mastered_count, partial_count, misconception_count, last_status, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(session_id, concept_tag) DO UPDATE SET
-                    mastery_score = excluded.mastery_score,
-                    attempts_count = excluded.attempts_count,
-                    mastered_count = excluded.mastered_count,
-                    partial_count = excluded.partial_count,
-                    misconception_count = excluded.misconception_count,
-                    last_status = excluded.last_status,
-                    updated_at = excluded.updated_at
+                INSERT INTO study_attempts (
+                    id, question_id, session_id, student_answer, status, score_delta,
+                    feedback, reasoning_checks_json, citation_json, socratic_hint,
+                    misconception_summary, reasoning_quality, correct_points_json,
+                    missing_points_json, incorrect_claims_json, evidence_json,
+                    repair_of_attempt_id, repaired, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    attempt_id,
+                    question_id,
                     session_id,
-                    concept_tag,
-                    new_score,
-                    attempts_count,
-                    mastered_count,
-                    partial_count,
-                    misconception_count,
+                    student_answer,
                     status.value,
+                    score_delta,
+                    feedback,
+                    json.dumps([c.model_dump() for c in reasoning_checks]),
+                    citation.model_dump_json(),
+                    socratic_hint,
+                    misconception_summary,
+                    reasoning_quality,
+                    json.dumps(correct_points),
+                    json.dumps(missing_points),
+                    json.dumps(incorrect_claims),
+                    json.dumps(evidence) if evidence is not None else None,
+                    repair_of_attempt_id,
+                    0,
                     now,
                 ),
             )
-        return attempt_id, new_score, datetime.fromisoformat(now)
+            new_score = self._apply_mastery(conn, session_id, concept_tag, status, score_delta, now)
+            if repair_of_attempt_id and status == EvaluationStatus.MASTERED:
+                conn.execute(
+                    "UPDATE study_attempts SET repaired = 1 WHERE id = ? AND session_id = ?",
+                    (repair_of_attempt_id, session_id),
+                )
+                repaired = True
+        return attempt_id, new_score, datetime.fromisoformat(now), repaired
+
+    def list_study_attempts(self, session_id: str) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT a.*, q.question, q.concept_tag AS concept_tag,
+                       q.concept_tag AS question_concept_tag,
+                       q.question_type, q.citation_json AS question_citation_json
+                FROM study_attempts a
+                JOIN study_questions q ON a.question_id = q.id
+                WHERE a.session_id = ?
+                ORDER BY a.created_at DESC
+                """,
+                (session_id,),
+            ).fetchall()
+        attempts: list[dict] = []
+        for r in rows:
+            data = dict(r)
+            for key, target in (
+                ("reasoning_checks_json", "reasoning_checks"),
+                ("correct_points_json", "correct_points"),
+                ("missing_points_json", "missing_points"),
+                ("incorrect_claims_json", "incorrect_claims"),
+            ):
+                try:
+                    data[target] = json.loads(r[key]) if r[key] else []
+                except Exception:
+                    data[target] = []
+            data["citation"] = VerifiedCitation.model_validate_json(r["citation_json"])
+            data["evidence"] = json.loads(r["evidence_json"]) if r["evidence_json"] else None
+            try:
+                data["question_citation"] = VerifiedCitation.model_validate_json(r["question_citation_json"])
+            except Exception:
+                data["question_citation"] = None
+            attempts.append(data)
+        return attempts
+
+    def get_study_attempt(self, attempt_id: str, session_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM study_attempts WHERE id = ? AND session_id = ?",
+                (attempt_id, session_id),
+            ).fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        for key, target in (
+            ("reasoning_checks_json", "reasoning_checks"),
+            ("correct_points_json", "correct_points"),
+            ("missing_points_json", "missing_points"),
+            ("incorrect_claims_json", "incorrect_claims"),
+        ):
+            try:
+                data[target] = json.loads(row[key]) if row[key] else []
+            except Exception:
+                data[target] = []
+        data["citation"] = VerifiedCitation.model_validate_json(row["citation_json"])
+        data["evidence"] = json.loads(row["evidence_json"]) if row["evidence_json"] else None
+        return data
+
+    def update_topic(
+        self,
+        session_id: str,
+        topic_id: str,
+        *,
+        title: str | None = None,
+        summary: str | None = None,
+        concepts: list[str] | None = None,
+        subject: str | None = None,
+    ) -> dict | None:
+        fields: list[str] = []
+        values: list[object] = []
+        if title is not None:
+            fields.append("title = ?")
+            values.append(title.strip()[:120])
+        if summary is not None:
+            fields.append("summary = ?")
+            values.append(summary.strip()[:600])
+        if concepts is not None:
+            fields.append("concepts_json = ?")
+            values.append(json.dumps([str(c).strip()[:120] for c in concepts if str(c).strip()][:8]))
+        if subject is not None:
+            fields.append("subject = ?")
+            values.append(subject.strip()[:80])
+        if not fields:
+            return self.get_topic(session_id, topic_id)
+        values.extend([topic_id, session_id])
+        with self.connect() as conn:
+            conn.execute(
+                f"UPDATE document_topics SET {', '.join(fields)} WHERE id = ? AND session_id = ?",
+                tuple(values),
+            )
+        return self.get_topic(session_id, topic_id)
+
+    def get_review_items(self, session_id: str) -> list[ReviewItemResponse]:
+        now = datetime.now(UTC)
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM concept_mastery
+                WHERE session_id = ? AND next_review_at IS NOT NULL
+                ORDER BY next_review_at ASC
+                """,
+                (session_id,),
+            ).fetchall()
+        items: list[ReviewItemResponse] = []
+        for r in rows:
+            next_at = datetime.fromisoformat(r["next_review_at"]) if r["next_review_at"] else None
+            items.append(
+                ReviewItemResponse(
+                    concept_tag=r["concept_tag"],
+                    mastery_score=r["mastery_score"],
+                    attempts_count=r["attempts_count"],
+                    last_status=EvaluationStatus(r["last_status"]) if r["last_status"] else None,
+                    next_review_at=next_at,
+                    review_interval_days=r["review_interval_days"] or 1,
+                    due=bool(next_at and next_at <= now),
+                )
+            )
+        return items
 
     def get_weak_concepts(self, session_id: str, threshold: int = 70) -> list[str]:
         with self.connect() as conn:
@@ -704,15 +1309,57 @@ class Database:
                 """,
                 (owner_id, owner_id),
             ).fetchall()
+            if owner_id is None:
+                total_study_attempts = conn.execute("SELECT COUNT(*) FROM study_attempts").fetchone()[0]
+                study_mastered = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'MASTERED'"
+                ).fetchone()[0]
+                study_partial = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'PARTIAL'"
+                ).fetchone()[0]
+                study_misconception = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts WHERE status = 'MISCONCEPTION'"
+                ).fetchone()[0]
+                repaired_count = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts WHERE repaired = 1"
+                ).fetchone()[0]
+            else:
+                total_study_attempts = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ?",
+                    (owner_id,),
+                ).fetchone()[0]
+                study_mastered = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MASTERED'",
+                    (owner_id,),
+                ).fetchone()[0]
+                study_partial = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'PARTIAL'",
+                    (owner_id,),
+                ).fetchone()[0]
+                study_misconception = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.status = 'MISCONCEPTION'",
+                    (owner_id,),
+                ).fetchone()[0]
+                repaired_count = conn.execute(
+                    "SELECT COUNT(*) FROM study_attempts a JOIN sessions s ON s.id = a.session_id WHERE s.owner_id = ? AND a.repaired = 1",
+                    (owner_id,),
+                ).fetchone()[0]
         return {
             "total_sessions": total_sessions,
             "total_documents": total_documents,
             "total_questions": total_questions,
             "total_attempts": total_attempts,
+            "total_study_attempts": total_study_attempts,
+            "repaired_misconceptions": repaired_count,
             "status_breakdown": {
                 "MASTERED": mastered,
                 "PARTIAL": partial,
                 "MISCONCEPTION": misconception,
+            },
+            "study_status_breakdown": {
+                "MASTERED": study_mastered,
+                "PARTIAL": study_partial,
+                "MISCONCEPTION": study_misconception,
             },
             "average_mastery": round(float(avg_row), 1) if avg_row is not None else None,
             "top_concepts": [

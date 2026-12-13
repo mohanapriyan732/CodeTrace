@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, BarChart3, BookOpen, CheckCircle2, FileCode2, PlusCircle } from 'lucide-react'
 import { api } from '../api/client'
 
-export default function DashboardPage({ onOpenSession, onNavigate }) {
+export default function DashboardPage({ onOpenSession, onOpenStudy, onNavigate }) {
   const [overview, setOverview] = useState(null)
   const [sessions, setSessions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -44,18 +44,26 @@ export default function DashboardPage({ onOpenSession, onNavigate }) {
       ) : null}
 
       {overview ? (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
             <div className="text-xs text-slate-400">Study Sessions</div>
             <div className="mt-1 text-2xl font-bold text-slate-100">{overview.total_sessions}</div>
           </div>
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
-            <div className="text-xs text-slate-400">Indexed PDFs</div>
+            <div className="text-xs text-slate-400">Indexed Materials</div>
             <div className="mt-1 text-2xl font-bold text-sky-400">{overview.total_documents}</div>
           </div>
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
             <div className="text-xs text-slate-400">Viva Attempts</div>
             <div className="mt-1 text-2xl font-bold text-teal-400">{overview.total_attempts}</div>
+          </div>
+          <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
+            <div className="text-xs text-slate-400">Study Answers</div>
+            <div className="mt-1 text-2xl font-bold text-indigo-300">{overview.total_study_attempts ?? 0}</div>
+          </div>
+          <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
+            <div className="text-xs text-slate-400">Repairs Recorded</div>
+            <div className="mt-1 text-2xl font-bold text-amber-300">{overview.repaired_misconceptions ?? 0}</div>
           </div>
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4">
             <div className="text-xs text-slate-400">Average Mastery</div>
@@ -92,12 +100,20 @@ export default function DashboardPage({ onOpenSession, onNavigate }) {
                       {s.feedback_language === 'ta' ? 'தமிழ்' : 'English'} · {s.document_count} PDF(s)
                     </div>
                   </div>
-                  <button
-                    onClick={() => onOpenSession(s.id)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-charcoal-800 border border-charcoal-700 px-3 py-1.5 text-xs font-medium text-teal-300 hover:border-teal-500/50"
-                  >
-                    Open Workspace <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => onOpenStudy(s.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500"
+                    >
+                      Study Mode <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onOpenSession(s.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-charcoal-800 border border-charcoal-700 px-3 py-1.5 text-xs font-medium text-teal-300 hover:border-teal-500/50"
+                    >
+                      Programming Viva <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

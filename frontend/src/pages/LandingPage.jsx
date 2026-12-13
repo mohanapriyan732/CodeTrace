@@ -1,74 +1,83 @@
 import { ArrowRight, BarChart3, BookCheck, Code2, Play, ShieldCheck, Sparkles, Upload } from 'lucide-react'
+import NoevantaLogo from '../components/NoevantaLogo'
 
 const JOURNEY_STEPS = [
   {
     icon: Upload,
-    title: 'Upload Learning Material',
-    desc: 'Add lecture notes, PDFs, or lab manuals. CodeTrace extracts the concepts and context behind your course.',
+    title: 'Upload Any Study Material',
+    desc: 'Add a PDF or paste text. Noevanta chunks it page by page and builds a topic map for any subject.',
   },
   {
-    icon: Code2,
-    title: 'Understand Your Code',
-    desc: 'Submit your own code and inspect line-level behaviour, including execution state step by step.',
+    icon: BookCheck,
+    title: 'Review Your Topic Map',
+    desc: 'See the subject, topics, key concepts and page ranges. Correct anything the extractor got wrong.',
   },
   {
     icon: Sparkles,
-    title: 'Practice Socratic Viva',
-    desc: 'Answer questions about your own code and get hints, feedback, and citations grounded in your material.',
+    title: 'Practise Socratic Questions',
+    desc: 'Answer understanding-based questions, get evidence-backed feedback, and repair misconceptions with follow-ups.',
   },
   {
     icon: BarChart3,
-    title: 'Measure Your Understanding',
-    desc: 'Track MASTERED, PARTIAL, and MISCONCEPTION results, spot weak concepts, and improve through practice.',
+    title: 'Measure & Repair Understanding',
+    desc: 'Track MASTERED, PARTIAL and MISCONCEPTION results, weak concepts and spaced reviews over time.',
   },
 ]
 
 const PILLARS = [
   {
     icon: BookCheck,
-    title: 'Source-Grounded Citations',
-    desc: 'Every question and feedback card cites real page numbers from your uploaded PDF lecture notes—never fabricated.',
+    title: 'Server-Verified Citations',
+    desc: 'Quotes and page numbers are re-checked against your stored material before anything is shown as verified evidence.',
   },
   {
     icon: Code2,
-    title: 'Line-Specific Vivas',
-    desc: 'Targets actual numbered lines in Monaco Editor and tests runtime invariants, boundary checks, and edge cases.',
+    title: 'Programming Viva',
+    desc: 'Line-specific questions about your own code: runtime invariants, boundaries, complexity and edge cases.',
   },
   {
     icon: Sparkles,
-    title: 'Socratic Hints, Zero Spoilers',
-    desc: 'Grades reasoning as MASTERED (+25), PARTIAL (+5), or MISCONCEPTION (-15) and guides without leaking solution code.',
+    title: 'Repair, Not Just a Score',
+    desc: 'MASTERED / PARTIAL / MISCONCEPTION results lead to a targeted repair question, not a dead end.',
   },
   {
     icon: Play,
     title: 'Execution Replay',
-    desc: 'Predict variable values before revealing transitions to lock in mental models of loops, pointers, and state.',
+    desc: 'Predict variable values before revealing transitions to lock in mental models of loops, pointers and state.',
   },
 ]
 
 export default function LandingPage({ onNavigate, activeSessionId = null }) {
   return (
-    <div className="mx-auto max-w-6xl space-y-14 px-4 py-12 sm:px-6 lg:py-16">
-      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-7">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-300">
-            <ShieldCheck className="h-3.5 w-3.5" /> Source-Grounded Socratic Viva Engine
+    <div className="mx-auto max-w-6xl space-y-10 px-4 pb-12 pt-4 sm:px-6 lg:pb-14 lg:pt-6">
+      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-3">
+              <div className="nv-enter nv-delay-1 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-300">
+                <ShieldCheck className="h-3.5 w-3.5" /> AI for Learning · Grounded Study + Code Viva
+              </div>
+              <h1 className="nv-enter nv-delay-2 text-4xl font-bold leading-tight tracking-tight text-slate-100 sm:text-5xl">
+                Read less.{' '}
+                <span className="text-sky-400">Prove what you understand.</span>
+              </h1>
+            </div>
+            <div className="mt-0.5 h-12 w-12 shrink-0 sm:h-14 sm:w-14 lg:h-16 lg:w-16">
+              <NoevantaLogo variant="icon" fill interactive className="nv-enter nv-delay-1" />
+            </div>
           </div>
-          <h1 className="text-4xl font-bold leading-tight tracking-tight text-slate-100 sm:text-5xl">
-            Your code can pass.{' '}
-            <span className="bg-gradient-to-r from-teal-400 to-sky-400 bg-clip-text text-transparent">
-              Can you explain it?
-            </span>
-          </h1>
-          <p className="max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            CodeTrace pairs your lecture notes with your submitted code to run an adaptive, line-grounded viva in English or தமிழ்—catching misconceptions early and tracking real concept mastery.
+          <p className="nv-enter nv-delay-3 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            Upload study material in any subject. Noevanta maps the topics, asks Socratic questions, verifies every
+            citation against your source, and tracks weak concepts in English or தமிழ். Programming Viva adds
+            line-specific code questions and Execution Replay.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="nv-enter nv-delay-4 flex flex-wrap items-center gap-3 pt-2">
             <button
               onClick={() => onNavigate('setup')}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-teal-950/50 transition hover:bg-teal-500"
+              className="group inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white shadow-1 transition hover:bg-teal-500"
             >
-              Start Viva Session <ArrowRight className="h-4 w-4" />
+              Start Learning
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             {activeSessionId ? (
               <button
@@ -93,11 +102,11 @@ export default function LandingPage({ onNavigate, activeSessionId = null }) {
           </div>
         </div>
 
-        {/* CodeTrace Learning Overview — replaces the previous static demo card */}
-        <div className="lg:col-span-5">
-          <div className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 shadow-2xl">
+        {/* Learning overview */}
+        <div className="nv-enter-scale nv-delay-2 lg:col-span-5">
+          <div className="nv-hover-lift rounded-xl border border-charcoal-700 bg-charcoal-900 p-5 shadow-1">
             <div className="border-b border-charcoal-700 pb-3">
-              <h2 className="text-sm font-semibold text-slate-100">CodeTrace Learning Overview</h2>
+              <h2 className="text-sm font-semibold text-slate-100">Noevanta Learning Overview</h2>
               <p className="mt-1 text-xs text-slate-400">
                 From your own notes and code to proven understanding.
               </p>
@@ -132,10 +141,11 @@ export default function LandingPage({ onNavigate, activeSessionId = null }) {
       </section>
 
       <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {PILLARS.map(({ icon: Icon, title, desc }) => (
+        {PILLARS.map(({ icon: Icon, title, desc }, index) => (
           <div
             key={title}
-            className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-5 space-y-2.5 transition hover:-translate-y-0.5 hover:border-teal-500/40"
+            className="nv-enter nv-hover-lift space-y-2.5 rounded-xl border border-charcoal-700 bg-charcoal-900 p-5 hover:border-teal-500/40"
+            style={{ animationDelay: `${120 + index * 70}ms` }}
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-teal-500/30 bg-teal-500/10 text-teal-400">
               <Icon className="h-4 w-4" />

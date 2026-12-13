@@ -2,13 +2,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.db import Database
-from app.deps import get_db, get_gemini_client
+from app.deps import get_ai_provider_manager, get_db
 from app.schemas import (
     ReplayAnalyzeRequest,
     ReplayScenarioResponse,
     ReplayScenarioSummary,
 )
-from app.services.gemini_client import GeminiClient, GeminiServiceError
+from app.services.ai_provider_manager import AIProviderManager
+from app.services.gemini_client import GeminiServiceError
 from app.services.replay_service import (
     analyze_code_static_trace,
     get_scenario,
@@ -41,7 +42,7 @@ def analyze_session_code_trace(
     payload: ReplayAnalyzeRequest,
     request: Request,
     db: Database = Depends(get_db),
-    gemini: GeminiClient = Depends(get_gemini_client),
+    ai: AIProviderManager = Depends(get_ai_provider_manager),
 ):
     session = db.get_session(payload.session_id, owner_id=get_owner_id(request))
     if not session:
@@ -58,7 +59,7 @@ def analyze_session_code_trace(
             code=code_text,
             programming_language=prog_lang,
             feedback_language=target_lang,
-            gemini_client=gemini,
+            gemini_client=ai,
         )
     except GeminiServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

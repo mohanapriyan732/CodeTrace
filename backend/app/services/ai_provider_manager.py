@@ -50,7 +50,7 @@ class OpenAICompatibleProvider:
             "Content-Type": "application/json",
         }
         if self.name == "openrouter":
-            headers["X-Title"] = "CodeTrace"
+            headers["X-Title"] = "Noevanta"
 
         payload = {
             "model": self.model,
@@ -62,23 +62,41 @@ class OpenAICompatibleProvider:
             "response_format": {"type": "json_object"},
         }
 
-        try:
-            response = httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=self.timeout_seconds,
-            )
-        except httpx.TimeoutException as exc:
-            raise GeminiServiceError(
-                f"{self.name.upper()} request timed out.",
-                status_code=504,
-            ) from exc
-        except httpx.RequestError as exc:
-            raise GeminiServiceError(
-                f"{self.name.upper()} connection failed.",
-                status_code=502,
-            ) from exc
+        def send(body: dict) -> httpx.Response:
+            try:
+                return httpx.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=headers,
+                    json=body,
+                    timeout=self.timeout_seconds,
+                )
+            except httpx.TimeoutException as exc:
+                raise GeminiServiceError(
+                    f"{self.name.upper()} request timed out.",
+                    status_code=504,
+                ) from exc
+            except httpx.RequestError as exc:
+                raise GeminiServiceError(
+                    f"{self.name.upper()} connection failed.",
+                    status_code=502,
+                ) from exc
+
+        response = send(payload)
+        if response.status_code in (400, 422):
+            # Some free OpenAI-compatible models reject `response_format`. Retry once
+            # with an explicit JSON-only instruction; Pydantic still validates the result.
+            retry_payload = {
+                **payload,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": system_prompt + "\nReturn ONLY one valid JSON object. No prose, no markdown.",
+                    },
+                    payload["messages"][1],
+                ],
+            }
+            retry_payload.pop("response_format", None)
+            response = send(retry_payload)
 
         if response.status_code in RETRYABLE_STATUS_CODES:
             raise GeminiServiceError(
@@ -199,6 +217,7 @@ class AIProviderManager:
         temperature: float = 0.2,
     ) -> T:
         last_error: GeminiServiceError | None = None
+        provider_errors: dict[str, int] = {}
         attempted = 0
 
         for name in self.provider_order:
@@ -221,12 +240,14 @@ class AIProviderManager:
             except GeminiServiceError as exc:
                 last_error = exc
                 status_code = exc.status_code
+                provider_errors[name] = status_code
 
                 if status_code in NON_FALLBACK_STATUS_CODES:
-                    raise GeminiServiceError(
-                        f"{name.upper()} rejected the configured request.",
-                        status_code=status_code,
-                    ) from exc
+                    # One provider rejecting its key/model must not take the app down:
+                    # try the next configured provider, but cool down bad credentials.
+                    if status_code in (401, 403):
+                        self.cooldowns[name] = time.monotonic() + self.cooldown_seconds
+                    continue
 
                 if status_code in RETRYABLE_STATUS_CODES:
                     self._set_cooldown(name, status_code)
@@ -238,8 +259,14 @@ class AIProviderManager:
                 raise
 
         if last_error:
+            detail = ", ".join(f"{name}: {status}" for name, status in provider_errors.items())
+            if any(status in NON_FALLBACK_STATUS_CODES for status in provider_errors.values()):
+                raise GeminiServiceError(
+                    f"All configured AI providers rejected the request ({detail}). Check the provider API keys and model names.",
+                    status_code=503,
+                )
             raise GeminiServiceError(
-                "All configured AI providers are temporarily unavailable. Please retry shortly.",
+                f"All configured AI providers are temporarily unavailable ({detail}). Please retry shortly.",
                 status_code=503,
             )
         raise GeminiServiceError(

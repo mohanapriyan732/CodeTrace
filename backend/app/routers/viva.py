@@ -56,6 +56,9 @@ def generate_viva_question(
     )
 
     target_language = payload.language or session.feedback_language
+    recent_questions = [
+        (q.target_line, q.concept_tag, q.question) for q in db.list_questions(session_id)[:5]
+    ]
 
     try:
         output, line_code, citation, prioritized_weak = generator.generate_question(
@@ -66,6 +69,7 @@ def generate_viva_question(
             weak_concepts=weak_concepts,
             language=target_language,
             focus_concept=payload.focus_concept,
+            recent_questions=recent_questions,
         )
     except GeminiServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

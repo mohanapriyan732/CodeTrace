@@ -1,102 +1,123 @@
-# CodeTrace — Your Code Can Pass. Can You Explain It?
+# Noevanta — Grounded Study Mode + Programming Viva
 
-**Understand → Trace → Explain → Prove**
+**Understand → Practise → Explain → Prove**
 
-CodeTrace is an AI-powered programming viva platform that helps students prove they understand the code they write.
+Live application: **https://codetrace-frontend-one.vercel.app**
 
-Instead of simply checking whether code works, CodeTrace asks students to explain **why it works**.
+Noevanta is an AI-for-Learning platform that turns a learner's own study material into evidence-backed practice. Upload a PDF or paste text in any subject, review the extracted topic map, answer Socratic questions, and see exactly which reasoning is correct, missing or wrong. The original programming viva remains available for code understanding, line-specific questioning and Execution Replay.
 
-Students upload their lecture notes or lab PDFs, submit their own source code, and answer AI-generated, line-specific viva questions. Their answers are evaluated for actual conceptual understanding, with personalized Socratic hints and adaptive follow-up questions.
+The central rule is simple: **if Noevanta presents something as supported by your material, the server has verified the quote and page against the stored source.**
 
-**Our goal:** Move students beyond copying working code towards becoming developers who truly understand it.
+## Brand
+
+**Noevanta** means *beyond information, understanding*. The supplied master artwork lives in `frontend/src/assets/brand/`. The UI renders it as the transparent, scalable `NoevantaLogo` SVG component (icon variant in navigation, full curved-text variant on the landing page), using `currentColor` so it works on light and dark surfaces without an image background box. See `frontend/src/assets/brand/README.md`.
+
+Internal identifiers are intentionally retained for compatibility: API routes, the `codetrace_owner_id` cookie, `codetrace.db`, Render/Vercel service names, environment variables and the current deployment URL. Renaming those would risk existing sessions and deployments without improving the product experience.
+
+The visual system (Graphite & Electric Cobalt, light-first with a persisted dark mode) is documented in `docs/brand/NOEVANTA_DESIGN_SYSTEM.md` and implemented through semantic tokens in `frontend/src/styles/noevanta-tokens.css`.
 
 ---
 
 ## The Problem
 
-Students can often submit programs that pass test cases without understanding the underlying logic.
+Students spend hours re-reading notes and still discover during exams that they only recognise the material. Re-reading is not active recall, and a general chatbot is not a reliable tutor: it may answer from unrelated knowledge, invent citations, or accept a keyword list as an explanation.
 
-Traditional programming assessments mainly evaluate the output, not the student's reasoning.
+Noevanta addresses that gap by combining:
 
-CodeTrace addresses this gap by connecting three things:
+- **The learner's material** as the only source of truth for grounded answers.
+- **Understanding-based questions** rather than definition recall.
+- **Rubric-based evaluation** of free-text answers.
+- **Server-side citation verification** before evidence is displayed.
+- **Weak-topic tracking, spaced review and a repair loop** so a wrong answer becomes the next lesson.
 
-- **Study material:** What the student was taught.
-- **Source code:** What the student actually wrote.
-- **Student reasoning:** Whether they understand their implementation.
+## Who It Serves
 
-## How CodeTrace Works
-
-1. **Upload Learning Material** — Add lecture notes, lab manuals, or DSA PDFs.
-2. **Submit Your Code** — Work with your own source code in the integrated Monaco Editor.
-3. **Face an AI Viva** — Receive questions targeting actual lines of your program.
-4. **Explain Your Reasoning** — Answer questions in English or Tamil.
-5. **Get Evaluated** — Receive a MASTERED, PARTIAL, or MISCONCEPTION assessment.
-6. **Improve Your Understanding** — Receive Socratic hints and practice weaker concepts.
-7. **Trace Execution** — Predict variable changes and understand program execution step by step.
+High-school and university students, programming students, science and humanities students, certification learners and multilingual learners. Study Mode is subject-independent; the material determines the subject, not a hardcoded list.
 
 ---
 
-## What Makes CodeTrace Different?
+## The Learning Journey
 
-### 1. Learning-Material Grounding
+1. **Add material** — upload a PDF or paste plain text.
+2. **Extract topics** — the document is chunked page by page and structured into a topic map.
+3. **Review the topic map** — titles, concepts, page ranges and confidence are visible and editable.
+4. **Choose a mode** — general Study Mode or Programming Viva.
+5. **Answer understanding questions** — explain, why, what-if, compare, spot the mistake, apply, predict, analyse.
+6. **Receive evidence-backed feedback** — score, correct points, missing points, incorrect claims and source references.
+7. **Identify weak concepts** — mastery below 70 is surfaced with next review dates.
+8. **Repair misconceptions** — a targeted follow-up question, then a re-evaluation that records whether the misconception was repaired.
+9. **Measure improvement** — mastery, attempts, spaced repetition and an Understanding Receipt.
 
-<sub>AI answers backed by the student's own study material.</sub>
+---
 
-- Extracts PDF content page by page using PyMuPDF.
-- Retrieves relevant chunks for each question.
-- Preserves document and page references.
-- Verifies generated citations against retrieved content.
-- Discloses when a concept is not covered by the uploaded material.
+## What Makes Noevanta Different
 
-### 2. Line-Specific Programming Viva
+### 1. Material-First Study Mode (no code required)
 
-<sub>Questions about the student's actual implementation.</sub>
+- Works with PDFs and pasted plain text.
+- Subject-independent AI topic extraction with a deterministic fallback.
+- Topics are visible, editable and tied to real page ranges.
+- Questions are generated from the selected topic, not from unrelated model knowledge.
 
-- Generates questions targeting specific source-code lines.
-- Validates target line numbers.
-- Highlights the relevant line in Monaco Editor.
-- Focuses on execution, conditions, boundaries, and algorithmic reasoning.
+### 2. Grounding and Citation Firewall
 
-### 3. Socratic Answer Evaluation
+- Retrieval happens before generation; the model receives real chunks with IDs and pages.
+- A generated question is only accepted when its quote is an exact substring of the cited chunk and its page matches.
+- Every claim-level citation is re-verified server-side; the model's own `verified: true` flag is ignored.
+- No quote means no verified citation. No verified evidence means no material-supported claim.
+- Unrelated pages are never labelled as covered.
 
-<sub>Guidance instead of giving away solutions.</sub>
+### 3. Honest Refusal for Out-of-Scope Questions
 
-Every answer receives one of three assessments:
+"Ask your material" answers only from verified sources. If the evidence is insufficient, it returns:
 
-| Result | Score | Meaning |
-|---|---:|---|
-| MASTERED | +25 | Demonstrates correct understanding |
-| PARTIAL | +5 | Shows incomplete understanding |
-| MISCONCEPTION | -15 | Contains incorrect reasoning |
+> This topic is not covered in your uploaded study material. I cannot verify an answer from this source.
 
-Students receive explanations and guiding hints instead of corrected solution code.
+No citation is invented and no unrelated chunk is presented as support.
 
-### 4. Adaptive Concept Mastery
+### 4. Rubric-Based Evaluation
 
-<sub>The next question responds to previous performance.</sub>
+Each question carries expected reasoning, required points, acceptable alternatives and common misconceptions. Deterministic guards prevent a keyword list from earning MASTERED and prevent an off-topic answer from earning positive mastery. A selective second pass challenges thin MASTERED verdicts.
 
-- Tracks understanding of individual concepts.
-- Persists attempts and mastery scores in SQLite.
-- Identifies weak concepts below 70%.
-- Prioritizes weaker topics in subsequent viva questions.
+Results use **MASTERED (+25)**, **PARTIAL (+5)** and **MISCONCEPTION (−15)**. Evidence coverage is reported separately as SUPPORTED, PARTIALLY SUPPORTED, EXTERNAL KNOWLEDGE, INCORRECT or INSUFFICIENT EVIDENCE.
 
-### 5. Execution Replay
+### 5. Weak Topics, Dedicated Practice and Spaced Repetition
 
-<sub>Understand what happens inside the program.</sub>
+- Mastery starts at 50 per concept and is bounded 0–100.
+- A concept below 70 is weak.
+- "Practise all weak topics" and per-concept practice are available in the UI.
+- Reviews are scheduled after 1, 3, 7 then 14 days; a misconception resets the interval to 1 day.
+- The dashboard explains the mastery formula instead of showing an opaque percentage.
 
-Students step through execution, predict variable values, and check their predictions before revealing the next transition.
+### 6. Misconception Repair Loop
 
-Replay uses validated deterministic scenarios or explicitly labelled static AI analysis.
+A PARTIAL or MISCONCEPTION result offers a repair follow-up that targets the exact missing reasoning without revealing the answer. The next evaluation records whether the original misconception was repaired.
 
-**Safety:** Student-submitted code is never executed on the backend.
+### 7. Understanding Receipt
 
-### 6. English & Tamil Support
+A print-friendly summary built only from recorded attempts: concepts practised, demonstrated reasoning, missing reasoning, verified source quotations, strengths, weak concepts and recommended next practice.
 
-Students can interact with the viva system in English or Tamil while retaining programming syntax and technical terminology.
+### 8. Programming Viva and Execution Replay
 
-### 7. Prompt-Injection Protection
+- Submit code in Monaco Editor.
+- Receive line-specific questions about runtime state, invariants, boundaries and complexity.
+- Recent line/concept pairs are avoided to reduce repetition.
+- Execution Replay asks the learner to predict variable state before revealing a step.
+- **Safety:** submitted code is never executed on the backend.
 
-Student code, answers, and uploaded document content are treated as untrusted input. The system includes input sanitization and safeguards against instruction-hijacking attempts.
+### 9. English and Tamil
+
+Learners choose the question and feedback language per session. Questions, feedback, hints and receipt recommendations are generated in English or Tamil; technical terms stay in English where translation would reduce clarity. The interface chrome is currently English.
+
+### 10. Security and Privacy
+
+- HttpOnly, SameSite owner cookie (Secure + SameSite=None under HTTPS), 7-day expiry.
+- Explicit-origin credentialed CORS; wildcard origins are rejected.
+- Session ownership filtering on reads, writes, deletion and dashboard queries.
+- Upload type, header and size validation (10 MB default).
+- Prompt-injection detection, untrusted-content wrapping and tag neutralisation.
+- Security headers on API responses.
+- Learner-controlled deletion of documents and sessions, including stored files and derived records.
 
 ---
 
@@ -104,29 +125,46 @@ Student code, answers, and uploaded document content are treated as untrusted in
 
 ```mermaid
 flowchart TD
-    A["Student"] --> B["React + Vite Frontend"]
+    A["Learner"] --> B["React + Vite Frontend"]
     B --> C["FastAPI Backend"]
 
-    C --> D["PDF Processing"]
-    D --> E["RAG Retrieval + Citation Verification"]
+    C --> D["Study Mode"]
+    C --> E["Programming Viva"]
+    C --> F["Execution Replay"]
 
-    C --> F["Code Analysis + Line Validation"]
-    E --> G["Gemini AI"]
+    D --> D1["PDF / text ingestion"]
+    D1 --> D2["Chunking + page metadata"]
+    D2 --> D3["AI topic extraction (heuristic fallback)"]
+    D3 --> D4["Retrieval (NumPy cosine + lexical coverage)"]
+    D4 --> D5["Grounded question generator"]
+    D5 --> D6["Citation firewall"]
+    D6 --> D7["Rubric evaluator + selective second pass"]
+    D7 --> D8["Mastery, spaced review, repair loop, receipt"]
+
+    E --> E1["Line-targeted question generator"]
+    E1 --> E2["Socratic evaluator"]
+    E2 --> E3["Weak-concept prioritisation"]
+
+    D8 --> G["SQLite"]
+    E3 --> G
     F --> G
 
-    G --> H["Viva Question Generator"]
-    H --> I["Answer Evaluation"]
-    I --> J["Socratic Hint Engine"]
-    I --> K["Concept Mastery Tracking"]
-
-    C --> L["Execution Replay"]
-    C --> M["SQLite Database"]
-
-    K --> M
-    H --> B
-    J --> B
-    L --> B
+    D5 --> H["AI providers: Gemini → Groq → OpenRouter"]
+    E1 --> H
+    D7 --> H
 ```
+
+### Main API Surface
+
+| Area | Endpoints |
+|---|---|
+| Sessions | `POST/GET /api/sessions`, `GET/PATCH/DELETE /api/sessions/{id}`, `PATCH /api/sessions/{id}/language` |
+| Material | `POST /api/sessions/{id}/documents`, `POST /api/sessions/{id}/documents/text`, `GET /api/sessions/{id}/documents`, `DELETE /api/sessions/{id}/documents/{docId}` |
+| Study Mode | `GET /api/sessions/{id}/study/topics`, `POST .../topics/refresh`, `PATCH .../topics/{topicId}`, `POST .../generate`, `POST .../evaluate`, `POST .../repair`, `POST .../ask`, `GET .../reviews`, `GET .../receipt` |
+| Programming Viva | `POST /api/sessions/{id}/viva/generate`, `POST .../evaluate`, `POST .../hint` |
+| Dashboard / Replay | `GET /api/dashboard/overview`, `GET /api/replay/scenarios`, `POST /api/replay/analyze` |
+
+---
 
 ## Technology Stack
 
@@ -135,58 +173,60 @@ flowchart TD
 | Frontend | React 18, Vite, Tailwind CSS |
 | Code Editor | Monaco Editor |
 | Backend | Python 3.12, FastAPI |
-| AI | Google Gemini API |
-| RAG | PyMuPDF, NumPy, Vector Retrieval |
+| AI providers | Google Gemini, Groq, OpenRouter (ordered fallback with cooldowns) |
+| Embeddings | Gemini embeddings when configured; deterministic hashed word/character n-gram vectors otherwise |
+| Retrieval | NumPy cosine similarity + content-token coverage (no external vector database) |
+| Document processing | PyMuPDF for page-preserving PDF extraction |
 | Validation | Pydantic v2 |
-| Database | SQLite |
-| Deployment | Vercel + Render |
+| Database | SQLite (WAL mode, foreign keys) |
+| Deployment | Vercel (frontend) + Render (backend) |
 
 ---
 
-## Testing & Verification
+## Judge Test Procedures
 
-CodeTrace includes automated backend and frontend verification.
+### Test 1 — Sample document
 
-### Backend Tests
+1. Open the live app or `http://localhost:5173`.
+2. Click **Start Learning**.
+3. Select the bundled sample at the repository root: `demo_dsa_binary_search_notes.pdf` (3 pages, binary search).
+4. Choose **C++**, upload the PDF and click **Create session & analyze PDF**.
+5. Confirm metadata and choose **Start Study Mode**.
+6. Select **All topics (mixed practice)** and generate a question.
+7. Answer it (try a weak answer, then a strong one), inspect the verified citation and mastery change.
+8. Click **Next question** and repeat for five questions.
+9. Open **Weak topics** to see the review schedule.
 
-The repository's documented test suite covers:
+The programming viva path is the same setup, then **Programming Viva**, load the binary-search sample code, submit and answer.
 
-- PDF extraction and page preservation.
-- Citation validation and fabricated citation rejection.
-- English and Tamil viva generation and evaluation.
-- Valid and invalid source-code line targeting.
-- MASTERED, PARTIAL, and MISCONCEPTION classifications.
-- Socratic hint restrictions and code-spoiler removal.
-- Prompt-injection handling.
-- Session creation and complete SQLite-backed workflows.
-- Concept mastery and weak-topic prioritization.
-- Rate limiting and invalid PDF handling.
-- Execution Replay integration.
+### Test 2 — Unfamiliar 10–20 page PDF
 
-**Previously recorded result:** 13 backend tests passed in 5.33 seconds.
+1. Create a session and upload an unfamiliar text-based PDF (biology, history or computer science).
+2. Open Study Mode and inspect the extracted topics and page ranges.
+3. Correct a topic title if needed and save it.
+4. Generate a question and confirm it is about the uploaded material, not binary search.
+5. Confirm the displayed citation page exists in that document.
+6. Scanned image-only PDFs return a useful error (OCR is not included).
 
-### Frontend Verification
+### Test 3 — Out-of-scope question
 
-- Vite production build completed successfully.
-- 1,594 modules transformed.
+1. In Study Mode, open **Ask material**.
+2. Ask something absent from the document (for example, "What is the capital of France?" for a biology document).
+3. Expect an explicit refusal with **no** verified citation card.
 
-*Update these figures whenever the latest test suite changes.*
+### Test 4 — Language switching
 
----
+1. In the session header, switch the language from English to **தமிழ் (Tamil)**.
+2. Generate a question and answer it.
+3. Expect the question, feedback, hint and repair follow-up in Tamil, with technical terms preserved.
+4. The UI chrome remains English by design; AI-authored learning content is bilingual.
 
-## Three-Minute Product Demonstration
+### Test 5 — Weak-topic detection
 
-The following workflow demonstrates CodeTrace's core functionality:
-
-| Time | Demonstration |
-|---|---|
-| 0:00–0:30 | Introduce CodeTrace and the problem it solves |
-| 0:30–1:10 | Create a session and upload study material |
-| 1:10–2:10 | Submit code, generate a viva question, demonstrate incorrect and correct answers, and receive Socratic feedback |
-| 2:10–2:50 | Demonstrate Execution Replay and variable prediction |
-| 2:50–3:00 | Show the mastery dashboard |
-
-**The demonstration uses the actual running application and real interactions.**
+1. Generate a question and answer it incorrectly twice (or use the repair follow-up incorrectly).
+2. Open **Weak topics**: mastery should fall, the concept should be weak and a next-review date should be shown.
+3. Click **Practise** on that concept.
+4. Answer the follow-up correctly and confirm mastery rises and the repair is recorded.
 
 ---
 
@@ -196,97 +236,123 @@ The following workflow demonstrates CodeTrace's core functionality:
 
 - Python 3.12
 - Node.js
-- Gemini API key
+- At least one AI provider key (Gemini, Groq or OpenRouter)
 
-### 1. Clone the repository
+### 1. Clone
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/mohanapriyan732/CodeTrace
 cd CodeTrace
 ```
 
 ### 2. Configure the backend
 
-Create `backend/.env`:
+Create `backend/.env` (see `.env.example`):
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=text-embedding-004
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+AI_PROVIDER_ORDER=gemini,groq,openrouter
 DATABASE_PATH=./data/codetrace.db
 UPLOAD_DIR=./data/uploads
 MAX_UPLOAD_MB=10
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 RATE_LIMIT_PER_MINUTE=30
+REQUEST_TIMEOUT_SECONDS=30
+ENVIRONMENT=development
 ```
 
-Optional AI fallback providers can be configured using `GROQ_API_KEY`, `OPENROUTER_API_KEY`, and `AI_PROVIDER_ORDER`.
-
-Never expose provider API keys in frontend files or `VITE_*` environment variables.
+Never expose provider keys in frontend files or `VITE_*` variables.
 
 ### 3. Start the backend
 
 ```powershell
 cd backend
-
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
 ### 4. Start the frontend
 
-Open another terminal:
-
 ```powershell
 cd frontend
-
 npm install
 npm run dev
 ```
 
-Open:
+Open `http://localhost:5173`.
 
-`http://localhost:5173`
+Use the same hostname for the page and the API (`localhost` with `localhost`, or `127.0.0.1` with `127.0.0.1`). Mixing them makes the owner cookie third-party and sessions will appear not to exist.
+
+---
+
+## Testing
+
+Verified in the current repository:
+
+| Suite | Command | Result |
+|---|---|---|
+| Backend (unit + API integration) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q` | **45 passed** |
+| Frontend (routing, brand, API client) | `cd frontend; npm test` | **14 passed** |
+| Production build | `cd frontend; npm run build` | **passed** (1,597 modules) |
+| Browser E2E (real AI) | `cd frontend; npx playwright test` | **3 passed** (viva, theme/responsive branding, Study Mode/refusal) |
+
+The browser specs intentionally use the real AI and retrieval pipeline. During a free-tier provider outage the UI shows an honest provider error instead of fabricating output, and a spec may need a retry; this is an external-service limitation, not a mocked-away workflow.
+
+The backend suite covers PDF page preservation, citation validation and fabricated-citation rejection, claim-level citation verification, material-only study flow, grounded question rejection, keyword-stuffing and off-topic guards, selective second-pass evaluation, honest refusal, text ingestion, deletion and ownership isolation, spaced-repetition scheduling, repair recording, receipt generation, provider fallback, prompt injection, Tamil output, rate limiting, CORS and health checks.
+
+CI runs backend tests, frontend tests and the production build on every push/PR (`.github/workflows/ci.yml`).
+
+### Real-AI verification (unfamiliar material)
+
+A 12-page biology PDF was uploaded through the live local API with the configured AI provider:
+
+- Topic extraction returned **Biology** topics with page ranges (Photosynthesis, Cellular Respiration, Mitosis, Enzymes, DNA Replication, Genetics, Evolution, Homeostasis, Neural Signalling, Ecology) instead of a computer-science label.
+- The generated question asked about chlorophyll and light absorption, with a **server-verified p.1 quote** from the biology notes.
+- A Tamil question was generated in Tamil script with a verified citation.
+- "What is the capital of France?" was **refused** with zero citations; "What role does RuBisCO play?" was answered with a verified p.1 citation.
+- The weak concept appeared with a next-review date, and the Understanding Receipt recorded the verified citation.
 
 ---
 
 ## Deployment
 
-CodeTrace uses a separate frontend and backend deployment.
+- **Frontend:** Vercel (`frontend/vercel.json` adds SPA rewrites and security headers).
+- **Backend:** Render (`render.yaml`).
 
-- **Frontend:** Vercel
-- **Backend:** Render
+Set `VITE_API_BASE_URL` to the Render API URL and `ALLOWED_ORIGINS` to the Vercel origin. Configure provider keys only in Render.
 
-Configure the frontend environment variable:
+**Persistence note:** the free Render tier uses an ephemeral filesystem. SQLite data and uploads (`./data/...`) can disappear on restart or redeploy. For a durable deployment, attach a persistent disk and point `DATABASE_PATH` and `UPLOAD_DIR` at it, or migrate to a managed database. This repository intentionally does not perform that migration without deployment-plan confirmation.
 
-```env
-VITE_API_BASE_URL=https://YOUR_RENDER_BACKEND_URL
-```
+---
 
-Configure the backend's `GEMINI_API_KEY` and `ALLOWED_ORIGINS` in Render.
+## Known Limitations
 
-See `render.yaml` and `frontend/vercel.json` for deployment configuration.
+- No account system; identity is an HttpOnly owner cookie, so clearing cookies loses access to prior sessions.
+- Render free-tier storage is ephemeral unless a persistent disk is configured.
+- The interface chrome is English; Tamil applies to AI-generated learning content.
+- Scanned/image-only PDFs require OCR, which is not included.
+- Retrieval is local hashed-embedding + lexical scoring, not a dedicated vector database.
+- AI evaluation is probabilistic; the deterministic guards and second pass reduce but do not eliminate misgrading.
 
 ---
 
 ## AI Usage Disclosure
 
-**Runtime AI:** Google Gemini API powers structured viva generation, answer evaluation, Socratic hints, static trace analysis, and optional embeddings.
+**Runtime AI:** AI providers (Gemini, with Groq and OpenRouter fallback) power topic extraction, structured question generation, answer evaluation, hints, repair questions, material Q&A and static replay analysis. Gemini embeddings are used when configured, with a deterministic local fallback.
 
-**Development Assistance:** Antigravity AI coding assistance was used during development, including scaffolding, implementation, and test authoring.
-
-CodeTrace's functionality is demonstrated through its actual application and backend workflows.
+**Development assistance:** AI coding assistance (Antigravity, OpenCode) was used during development, including scaffolding, implementation and test authoring. All product behaviour described above is exercised through the application and its automated tests.
 
 ---
 
-## Our Vision
+## Vision
 
-We believe programming education should measure more than whether a program produces the correct output.
+Learning should be measured by what a student can explain, apply and repair, not by how many pages they re-read.
 
-A student should be able to explain the logic, predict execution, identify mistakes, and defend their decisions.
+Noevanta turns any study material into that measurement: grounded questions, honest feedback, verified evidence and a record of what changed.
 
-**CodeTrace turns programming assessment into a process of understanding.**
-
-**Understand your code. Prove your reasoning. Become a better developer.**
+**Read less. Prove what you understand.**

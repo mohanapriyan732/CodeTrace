@@ -1,0 +1,281 @@
+/*
+ * Noevanta Design System v1.0 - token specification
+ * -------------------------------------------------
+ * DOCUMENTATION ONLY. This file is not imported by the application.
+ * Integrate it only after the design specification is approved.
+ *
+ * Theme strategy: light-first. Dark mode is opt-in via [data-theme="dark"].
+ * Components must consume semantic tokens, never the raw palette.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ---------------------------------------------------------------------
+   * 1. Raw brand palette (do not use directly in components)
+   * ------------------------------------------------------------------ */
+  --nv-graphite: #171b24;
+  --nv-deep-cobalt: #273d70;
+  --nv-electric-cobalt: #5279d8;
+  --nv-accessible-blue: #3e60b4;
+  --nv-cool-mist: #e9edf5;
+  --nv-white: #ffffff;
+
+  /* ---------------------------------------------------------------------
+   * 2. Semantic colour tokens - light theme
+   * ------------------------------------------------------------------ */
+  --nv-bg-canvas: #f5f7fa;
+  --nv-bg-surface: #ffffff;
+  --nv-bg-surface-secondary: #e9edf5;
+  --nv-bg-surface-elevated: #ffffff;
+
+  --nv-text-primary: #171b24;
+  --nv-text-secondary: #526078;
+  --nv-text-muted: #667085;
+  --nv-text-disabled: #98a2b3;
+  --nv-text-inverse: #ffffff;
+
+  /* Decorative borders; NOT for interactive control boundaries. */
+  --nv-border: #dce2eb;
+  --nv-border-subtle: #e9edf5;
+  /* Accessible control boundary: 4.97:1 on white. */
+  --nv-border-control: #667085;
+
+  --nv-action: #273d70;
+  --nv-action-hover: #20345f;
+  --nv-action-text: #ffffff;
+  --nv-link: #3e60b4;
+  --nv-focus: #5279d8;
+
+  --nv-selection-bg: #e9edf5;
+  --nv-selection-text: #171b24;
+
+  --nv-overlay: rgb(23 27 36 / 0.48);
+  --nv-skeleton: #e9edf5;
+  --nv-code-bg: #e9edf5;
+  --nv-code-text: #171b24;
+
+  /* ---------------------------------------------------------------------
+   * 3. Semantic status colours - light theme
+   * ------------------------------------------------------------------ */
+  --nv-status-success: #1f6b4d;
+  --nv-status-warning: #9a5b13;
+  --nv-status-error: #b23a45;
+  --nv-status-info: #3e60b4;
+
+  /* Derived tints. No new brand hex values are introduced. */
+  --nv-status-success-bg: color-mix(in srgb, var(--nv-status-success) 10%, var(--nv-bg-surface));
+  --nv-status-success-border: color-mix(in srgb, var(--nv-status-success) 35%, var(--nv-bg-surface));
+  --nv-status-warning-bg: color-mix(in srgb, var(--nv-status-warning) 10%, var(--nv-bg-surface));
+  --nv-status-warning-border: color-mix(in srgb, var(--nv-status-warning) 35%, var(--nv-bg-surface));
+  --nv-status-error-bg: color-mix(in srgb, var(--nv-status-error) 10%, var(--nv-bg-surface));
+  --nv-status-error-border: color-mix(in srgb, var(--nv-status-error) 35%, var(--nv-bg-surface));
+  --nv-status-info-bg: color-mix(in srgb, var(--nv-status-info) 10%, var(--nv-bg-surface));
+  --nv-status-info-border: color-mix(in srgb, var(--nv-status-info) 35%, var(--nv-bg-surface));
+
+  /* ---------------------------------------------------------------------
+   * 4. Typography
+   * ------------------------------------------------------------------ */
+  --nv-font-editorial: "Newsreader", "Noto Sans Tamil", Georgia, "Times New Roman", serif;
+  --nv-font-ui: "Inter", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nv-font-mono: "IBM Plex Mono", "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  --nv-text-display-xl-size: clamp(2.75rem, 5vw, 3.75rem);
+  --nv-text-display-xl-line: 1.07;
+  --nv-text-display-size: 3rem;
+  --nv-text-display-line: 1.1;
+  --nv-text-page-size: clamp(2rem, 3.5vw, 2.375rem);
+  --nv-text-page-line: 1.18;
+  --nv-text-section-size: clamp(1.375rem, 2vw, 1.625rem);
+  --nv-text-section-line: 1.28;
+  --nv-text-component-size: 1.125rem;
+  --nv-text-component-line: 1.44;
+  --nv-text-body-lg-size: 1rem;
+  --nv-text-body-lg-line: 1.625;
+  --nv-text-body-size: 0.9375rem;
+  --nv-text-body-line: 1.6;
+  --nv-text-support-size: 0.8125rem;
+  --nv-text-support-line: 1.54;
+  --nv-text-meta-size: 0.75rem;
+  --nv-text-meta-line: 1.5;
+  --nv-text-label-size: 0.6875rem;
+  --nv-text-label-line: 1.45;
+  --nv-text-mono-size: 0.8125rem;
+  --nv-text-mono-line: 1.54;
+  --nv-text-mono-sm-size: 0.6875rem;
+  --nv-text-mono-sm-line: 1.64;
+
+  --nv-weight-regular: 400;
+  --nv-weight-medium: 500;
+  --nv-weight-semibold: 600;
+  --nv-weight-bold: 700;
+
+  --nv-tracking-tight: -0.02em;
+  --nv-tracking-snug: -0.01em;
+  --nv-tracking-normal: 0;
+  --nv-tracking-label: 0.08em;
+
+  /* Composite font shorthands (usable as `font: var(--nv-font-page);`) */
+  --nv-font-display-xl: var(--nv-weight-medium) var(--nv-text-display-xl-size) / var(--nv-text-display-xl-line) var(--nv-font-editorial);
+  --nv-font-page: var(--nv-weight-medium) var(--nv-text-page-size) / var(--nv-text-page-line) var(--nv-font-editorial);
+  --nv-font-section: var(--nv-weight-medium) var(--nv-text-section-size) / var(--nv-text-section-line) var(--nv-font-editorial);
+  --nv-font-component: var(--nv-weight-semibold) var(--nv-text-component-size) / var(--nv-text-component-line) var(--nv-font-ui);
+  --nv-font-body-lg: var(--nv-weight-regular) var(--nv-text-body-lg-size) / var(--nv-text-body-lg-line) var(--nv-font-ui);
+  --nv-font-body: var(--nv-weight-regular) var(--nv-text-body-size) / var(--nv-text-body-line) var(--nv-font-ui);
+  --nv-font-support: var(--nv-weight-regular) var(--nv-text-support-size) / var(--nv-text-support-line) var(--nv-font-ui);
+  --nv-font-meta: var(--nv-weight-medium) var(--nv-text-meta-size) / var(--nv-text-meta-line) var(--nv-font-ui);
+  --nv-font-label: var(--nv-weight-semibold) var(--nv-text-label-size) / var(--nv-text-label-line) var(--nv-font-ui);
+  --nv-font-mono: var(--nv-weight-regular) var(--nv-text-mono-size) / var(--nv-text-mono-line) var(--nv-font-mono);
+  --nv-font-mono-sm: var(--nv-weight-regular) var(--nv-text-mono-sm-size) / var(--nv-text-mono-sm-line) var(--nv-font-mono);
+
+  /* ---------------------------------------------------------------------
+   * 5. Spacing scale (4px base)
+   * ------------------------------------------------------------------ */
+  --nv-space-1: 4px;
+  --nv-space-2: 8px;
+  --nv-space-3: 12px;
+  --nv-space-4: 16px;
+  --nv-space-5: 20px;
+  --nv-space-6: 24px;
+  --nv-space-8: 32px;
+  --nv-space-10: 40px;
+  --nv-space-12: 48px;
+  --nv-space-16: 64px;
+  --nv-space-20: 80px;
+
+  /* ---------------------------------------------------------------------
+   * 6. Radius
+   * ------------------------------------------------------------------ */
+  --nv-radius-sm: 6px;
+  --nv-radius-md: 10px;
+  --nv-radius-lg: 14px;
+  --nv-radius-xl: 20px;
+  --nv-radius-full: 999px;
+
+  /* ---------------------------------------------------------------------
+   * 7. Elevation
+   * ------------------------------------------------------------------ */
+  --nv-shadow-0: none;
+  --nv-shadow-1: 0 1px 2px rgb(23 27 36 / 0.06), 0 1px 3px rgb(23 27 36 / 0.08);
+  --nv-shadow-2: 0 4px 12px rgb(23 27 36 / 0.08), 0 1px 3px rgb(23 27 36 / 0.06);
+  --nv-shadow-3: 0 12px 32px rgb(23 27 36 / 0.12);
+
+  /* 2px ring with a 2px offset, drawn with box-shadow. */
+  --nv-focus-ring: 0 0 0 2px var(--nv-bg-surface), 0 0 0 4px var(--nv-focus);
+
+  /* ---------------------------------------------------------------------
+   * 8. Layout
+   * ------------------------------------------------------------------ */
+  --nv-container-app: 1440px;
+  --nv-container-editorial: 1200px;
+  --nv-reading: 760px;
+  --nv-sidebar: 300px;
+  --nv-page-padding: 16px;
+  --nv-grid-gutter: 16px;
+  --nv-nav-height: 56px;
+
+  /* Tailwind-compatible breakpoints (media queries cannot use variables):
+   * sm 640px | md 768px | lg 1024px | xl 1280px | 2xl 1536px
+   */
+
+  /* ---------------------------------------------------------------------
+   * 9. Motion
+   * ------------------------------------------------------------------ */
+  --nv-duration-micro: 140ms;
+  --nv-duration-standard: 200ms;
+  --nv-duration-large: 280ms;
+  --nv-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --nv-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ---------------------------------------------------------------------
+   * 10. Z-index
+   * ------------------------------------------------------------------ */
+  --nv-z-base: 0;
+  --nv-z-sticky: 10;
+  --nv-z-nav: 20;
+  --nv-z-dropdown: 30;
+  --nv-z-overlay: 40;
+  --nv-z-dialog: 50;
+  --nv-z-toast: 60;
+}
+
+/* =======================================================================
+ * Dark theme
+ * ==================================================================== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --nv-bg-canvas: #11151d;
+  --nv-bg-surface: #171b24;
+  --nv-bg-surface-secondary: #202633;
+  --nv-bg-surface-elevated: #252e3d;
+
+  --nv-text-primary: #f2f4f8;
+  --nv-text-secondary: #b8c2d2;
+  --nv-text-muted: #929eb1;
+  --nv-text-disabled: #68758a;
+  --nv-text-inverse: #171b24;
+
+  --nv-border: #303a4b;
+  --nv-border-subtle: #252e3d;
+  /* Accessible control boundary: 6.36:1 on the primary surface. */
+  --nv-border-control: #929eb1;
+
+  --nv-action: #273d70;
+  --nv-action-hover: #304d83;
+  --nv-action-text: #ffffff;
+  --nv-link: #8ea9f4;
+  --nv-focus: #8ea9f4;
+
+  --nv-selection-bg: #273d70;
+  --nv-selection-text: #f2f4f8;
+
+  --nv-overlay: rgb(0 0 0 / 0.6);
+  --nv-skeleton: #252e3d;
+  --nv-code-bg: #202633;
+  --nv-code-text: #f2f4f8;
+
+  --nv-status-success: #b6e3c9;
+  --nv-status-warning: #f2c78f;
+  --nv-status-error: #f0b8bd;
+  --nv-status-info: #8ea9f4;
+
+  --nv-shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --nv-shadow-2: 0 6px 20px rgb(0 0 0 / 0.45);
+  --nv-shadow-3: 0 16px 40px rgb(0 0 0 / 0.55);
+
+  --nv-nav-height: 56px;
+}
+
+/* Desktop layout adjustments. */
+@media (min-width: 768px) {
+  :root {
+    --nv-page-padding: 24px;
+    --nv-grid-gutter: 20px;
+    --nv-nav-height: 60px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --nv-page-padding: 32px;
+    --nv-grid-gutter: 24px;
+    --nv-nav-height: 64px;
+  }
+}
+
+@media (min-width: 1536px) {
+  :root {
+    --nv-page-padding: 48px;
+  }
+}
+
+/* Reduced motion: consumers should also disable transforms and looping
+ * animation. Tokens drop to near-instant durations. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nv-duration-micro: 1ms;
+    --nv-duration-standard: 1ms;
+    --nv-duration-large: 1ms;
+  }
+}

@@ -16,4 +16,33 @@ describe('frontend API client', () => {
 
     await expect(api.generateViva('session-1', {})).rejects.toThrow('Code submission changed.')
   })
+
+  it('sends a material-first study generation payload', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ question_id: 'q1' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.generateStudyQuestion('s1', {
+      topicId: 't1',
+      questionType: 'why',
+      difficulty: 'advanced',
+      language: 'ta',
+    })
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toContain('/api/sessions/s1/study/generate')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({
+      topic_id: 't1',
+      concept: null,
+      question_type: 'why',
+      difficulty: 'advanced',
+      language: 'ta',
+      focus_weak: false,
+    })
+  })
 })

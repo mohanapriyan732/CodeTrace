@@ -1,18 +1,229 @@
+@import './styles/noevanta-tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Legacy compatibility bridge.
+ * Existing components use charcoal/teal/sky/slate utility names. These RGB
+ * channel variables map those names onto the approved Noevanta palette so the
+ * whole product adopts the new identity without rewriting every component.
+ * Remove this bridge only after every component has migrated to semantic names.
+ */
 :root {
-  color-scheme: dark;
+  --legacy-canvas: 245 247 250;
+  --legacy-surface: 255 255 255;
+  --legacy-surface-2: 233 237 245;
+  --legacy-surface-3: 233 237 245;
+  --legacy-border: 220 226 235;
+  --legacy-border-strong: 152 162 179;
+  --legacy-ink: 23 27 36;
+  --legacy-ink-2: 82 96 120;
+  --legacy-muted: 102 112 133;
+  --legacy-disabled: 152 162 179;
+  --legacy-accent: 62 96 180;
+  --legacy-accent-2: 82 121 216;
+  --legacy-action: 39 61 112;
+  --legacy-info: 62 96 180;
+  --legacy-info-strong: 82 121 216;
+  --legacy-danger: 178 58 69;
+  --legacy-warning: 154 91 19;
+  --legacy-success: 31 107 77;
 }
 
-body {
-  background-color: #0b0e12;
-  color: #e2e8f0;
-  font-family: 'Inter', 'Noto Sans Tamil', system-ui, sans-serif;
+:root[data-theme="dark"] {
+  --legacy-canvas: 17 21 29;
+  --legacy-surface: 23 27 36;
+  --legacy-surface-2: 32 38 51;
+  --legacy-surface-3: 37 46 61;
+  --legacy-border: 48 58 75;
+  --legacy-border-strong: 146 158 177;
+  --legacy-ink: 242 244 248;
+  --legacy-ink-2: 184 194 210;
+  --legacy-muted: 146 158 177;
+  --legacy-disabled: 104 117 138;
+  --legacy-accent: 142 169 244;
+  --legacy-accent-2: 142 169 244;
+  --legacy-action: 39 61 112;
+  --legacy-info: 142 169 244;
+  --legacy-info-strong: 142 169 244;
+  --legacy-danger: 240 184 189;
+  --legacy-warning: 242 199 143;
+  --legacy-success: 182 227 201;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-charcoal-950 text-slate-100 antialiased;
+    font-family: var(--nv-font-ui);
+  }
+
+  h1 {
+    font-family: var(--nv-font-editorial);
+    font-weight: var(--nv-weight-medium);
+    letter-spacing: var(--nv-tracking-tight);
+  }
+
+  ::selection {
+    background: var(--nv-selection-bg);
+    color: var(--nv-selection-text);
+  }
+
+  /*
+   * A visible keyboard focus indicator everywhere. Tailwind's focus:outline-none
+   * utilities would otherwise suppress it on form controls.
+   */
+  :where(a, button, input, select, textarea, [tabindex]):not(.monaco-mouse-cursor-text):focus-visible {
+    outline: 2px solid var(--nv-focus) !important;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    body {
+      transition:
+        background-color var(--nv-duration-standard) var(--nv-ease-standard),
+        color var(--nv-duration-standard) var(--nv-ease-standard);
+    }
+  }
+}
+
+@keyframes nv-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nv-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nv-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  a[href],
+  [role='button'] {
+    transition:
+      color 160ms var(--nv-ease-standard),
+      background-color 160ms var(--nv-ease-standard),
+      border-color 160ms var(--nv-ease-standard),
+      transform 160ms var(--nv-ease-standard),
+      box-shadow 160ms var(--nv-ease-standard);
+  }
+
+  button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .nv-enter {
+    animation: nv-fade-up 480ms var(--nv-ease-standard) both;
+  }
+
+  .nv-enter-scale {
+    animation: nv-scale-in 420ms var(--nv-ease-standard) both;
+  }
+
+  .nv-delay-1 {
+    animation-delay: 60ms;
+  }
+  .nv-delay-2 {
+    animation-delay: 120ms;
+  }
+  .nv-delay-3 {
+    animation-delay: 180ms;
+  }
+  .nv-delay-4 {
+    animation-delay: 240ms;
+  }
+  .nv-delay-5 {
+    animation-delay: 300ms;
+  }
+  .nv-delay-6 {
+    animation-delay: 360ms;
+  }
+
+  .nv-hover-lift {
+    transition:
+      transform 180ms var(--nv-ease-standard),
+      box-shadow 180ms var(--nv-ease-standard),
+      border-color 180ms var(--nv-ease-standard);
+  }
+
+  .nv-hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--nv-shadow-1);
+  }
+
+  .nv-skeleton {
+    animation: nv-pulse-soft 1.6s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-enter,
+  .nv-enter-scale,
+  .nv-skeleton {
+    animation: none !important;
+  }
+
+  .nv-hover-lift:hover {
+    transform: none;
+  }
 }
 
 .monaco-line-highlight {
-  background: rgba(20, 184, 166, 0.18) !important;
-  border-left: 3px solid #2dd4bf;
+  background: rgb(82 121 216 / 0.18) !important;
+  border-left: 3px solid #5279d8;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+  }
+
+  #receipt-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #fff;
+    color: #111;
+  }
+
+  #receipt-print * {
+    color: #111 !important;
+    background: transparent !important;
+    border-color: #999 !important;
+    box-shadow: none !important;
+  }
 }

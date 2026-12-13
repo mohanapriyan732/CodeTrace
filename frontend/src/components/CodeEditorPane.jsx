@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import Editor from '@monaco-editor/react'
 import { CheckCircle2, FileCode2, Sparkles } from 'lucide-react'
+import { useTheme } from '../theme'
 
 const SAMPLE_CODES = {
   python: `def binary_search(arr, target):
@@ -50,6 +51,7 @@ export default function CodeEditorPane({
   const editorRef = useRef(null)
   const monacoRef = useRef(null)
   const decorationsRef = useRef([])
+  const [theme] = useTheme()
 
   useEffect(() => {
     const editor = editorRef.current
@@ -123,7 +125,7 @@ export default function CodeEditorPane({
           language={monacoLang}
           value={code}
           onChange={(val) => onChangeCode(val ?? '')}
-          theme="vs-dark"
+          theme={theme === 'dark' ? 'vs-dark' : 'light'}
           onMount={(editor, monaco) => {
             editorRef.current = editor
             monacoRef.current = monaco
@@ -131,7 +133,7 @@ export default function CodeEditorPane({
           options={{
             minimap: { enabled: false },
             fontSize: 13,
-            fontFamily: "'JetBrains Mono', monospace",
+            fontFamily: "'IBM Plex Mono', 'JetBrains Mono', monospace",
             lineNumbers: 'on',
             scrollBeyondLastLine: false,
             automaticLayout: true,

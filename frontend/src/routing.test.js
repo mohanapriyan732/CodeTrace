@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { normalizePath, pathForRoute, routeFromPath } from './routing'
+import { STORAGE_KEY, normalizePath, pathForRoute, routeFromPath } from './routing'
+
+describe('session compatibility', () => {
+  it('keeps the legacy storage key so existing sessions survive the rebrand', () => {
+    expect(STORAGE_KEY).toBe('codetrace_active_session')
+  })
+})
 
 describe('routeFromPath', () => {
   it('always resolves the root path to the landing page', () => {
@@ -11,6 +17,12 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/dashboard')).toEqual({ route: 'dashboard', sessionId: null })
     expect(routeFromPath('/setup')).toEqual({ route: 'setup', sessionId: null })
     expect(routeFromPath('/replay')).toEqual({ route: 'replay', sessionId: null })
+    expect(routeFromPath('/study')).toEqual({ route: 'study', sessionId: null })
+  })
+
+  it('resolves an explicit study route with its session id', () => {
+    expect(routeFromPath('/study/abc123')).toEqual({ route: 'study', sessionId: 'abc123' })
+    expect(routeFromPath('/study/abc123/')).toEqual({ route: 'study', sessionId: 'abc123' })
   })
 
   it('resolves an explicit workspace route with its session id', () => {
@@ -40,11 +52,17 @@ describe('pathForRoute', () => {
     expect(pathForRoute('setup')).toBe('/setup')
     expect(pathForRoute('replay')).toBe('/replay')
     expect(pathForRoute('workspace', 'sess-1')).toBe('/workspace/sess-1')
+    expect(pathForRoute('study')).toBe('/study')
+    expect(pathForRoute('study', 'sess-1')).toBe('/study/sess-1')
   })
 
   it('round-trips through routeFromPath', () => {
     expect(routeFromPath(pathForRoute('workspace', 'sess-1'))).toEqual({
       route: 'workspace',
+      sessionId: 'sess-1',
+    })
+    expect(routeFromPath(pathForRoute('study', 'sess-1'))).toEqual({
+      route: 'study',
       sessionId: 'sess-1',
     })
   })

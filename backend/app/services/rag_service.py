@@ -1,5 +1,4 @@
 import hashlib
-import math
 import re
 import uuid
 
@@ -21,6 +20,18 @@ MIN_RELEVANCE_SCORE = 0.16
 
 def _tokenize(text: str) -> list[str]:
     return re.findall(r"[a-zA-Z0-9_]+|[\u0B80-\u0BFF]+", text.lower())
+
+
+_LEXICAL_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "are", "was", "were",
+    "have", "has", "had", "not", "but", "you", "your", "can", "will", "which", "when",
+    "what", "why", "how", "does", "did", "is", "of", "in", "on", "to", "a", "an", "it",
+    "do", "explain", "describe", "tell", "me", "about", "there", "their", "they", "we",
+}
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {t for t in _tokenize(text) if t not in _LEXICAL_STOPWORDS and len(t) > 1}
 
 
 def local_embed_text(text: str, dim: int = LOCAL_EMBED_DIM) -> np.ndarray:
@@ -171,24 +182,26 @@ class RAGService:
 
         # Exact L2-normalized inner-product (cosine) vector search using NumPy
         scores_vec = chunk_embeddings.astype(np.float32) @ query_vec[0].astype(np.float32)
-        search_k = min(len(chunks), max(top_k * 2, top_k))
+        # Widen the candidate pool so a lexically relevant chunk is not excluded by cosine alone.
+        search_k = min(len(chunks), max(top_k * 4, top_k))
         top_indices = np.argsort(-scores_vec)[:search_k]
         similarities = scores_vec[top_indices]
 
-        query_tokens = set(_tokenize(query))
+        query_tokens = _content_tokens(query) or set(_tokenize(query))
         scored: list[RetrievedChunk] = []
         for sim, idx in zip(similarities, top_indices):
             idx_int = int(idx)
             if idx_int < 0 or idx_int >= len(chunks):
                 continue
             chunk = chunks[idx_int]
-            chunk_tokens = set(_tokenize(chunk.text))
-            lexical_overlap = (
-                len(query_tokens & chunk_tokens) / max(1, math.sqrt(len(query_tokens) * max(1, len(chunk_tokens))))
+            chunk_tokens = _content_tokens(chunk.text)
+            # Coverage: how much of the question's meaningful vocabulary the chunk contains.
+            coverage = (
+                len(query_tokens & chunk_tokens) / max(1, len(query_tokens))
                 if query_tokens
                 else 0.0
             )
-            combined_score = float(0.75 * max(0.0, float(sim)) + 0.25 * lexical_overlap)
+            combined_score = float(0.65 * max(0.0, float(sim)) + 0.35 * coverage)
             scored.append(
                 RetrievedChunk(
                     chunk_id=chunk.chunk_id,
@@ -249,7 +262,8 @@ class RAGService:
         matched_chunk = by_id.get(cited_chunk_id or "")
 
         if matched_chunk is None:
-            # Reject fabricated chunk IDs instead of silently trusting wrong page numbers
+            # Reject fabricated chunk IDs instead of silently trusting wrong page numbers.
+            # A citation is only shown as covered when a real quote was verified.
             if cited_chunk_id or cited_page_number:
                 return VerifiedCitation(
                     document_id=None,
@@ -258,11 +272,11 @@ class RAGService:
                     page_number=None,
                     quote="",
                     verified=False,
-                    covered_in_notes=True,
+                    covered_in_notes=False,
                     note=(
-                        "LLM மேற்கோள் சரிபார்க்க முடியவில்லை; குறிப்புகளில் தொடர்புடைய பகுதி உள்ளது."
+                        "AI மேற்கோள் நிராகரிக்கப்பட்டது: அந்தப் பகுதி பதிவேற்றிய குறிப்புகளில் கிடைக்கவில்லை."
                         if language == Language.TA
-                        else "Unverified AI citation rejected; please refer directly to retrieved study pages."
+                        else "Unverified AI citation rejected: that chunk/page was not found in your uploaded material."
                     ),
                 )
             top = relevant[0]
@@ -274,11 +288,11 @@ class RAGService:
                 page_number=top.page_number,
                 quote=excerpt if quote_matched else "",
                 verified=quote_matched,
-                covered_in_notes=True,
+                covered_in_notes=quote_matched,
                 note=(
                     None
                     if quote_matched
-                    else "No exact source quote was found in the retrieved study material."
+                    else "No exact source quote was found, so this citation is not marked as covered."
                 ),
             )
 
@@ -290,7 +304,7 @@ class RAGService:
                 page_number=matched_chunk.page_number,
                 quote=matched_chunk.text[:220],
                 verified=False,
-                covered_in_notes=True,
+                covered_in_notes=False,
                 note=(
                     f"பக்க எண் திருத்தப்பட்டது: AI பக்கம் {cited_page_number} எனக் கூறியது, ஆனால் உண்மையான பக்கம் {matched_chunk.page_number}."
                     if language == Language.TA
@@ -313,9 +327,65 @@ class RAGService:
             page_number=matched_chunk.page_number,
             quote=excerpt if quote_matched else "",
             verified=quote_matched,
-            covered_in_notes=True,
+            covered_in_notes=quote_matched,
             note=note,
         )
+
+    @staticmethod
+    def verify_claim_citation(
+        citation: VerifiedCitation | None,
+        retrieved_chunks: list[RetrievedChunk],
+        language: Language = Language.EN,
+    ) -> VerifiedCitation | None:
+        """Server-side firewall for claim citations.
+
+        The LLM's own `verified` flag is ignored. A claim citation is accepted only
+        when its chunk exists in the retrieved evidence and its quote is an exact
+        (whitespace-normalized) substring of that chunk text.
+        """
+        if not citation or not citation.chunk_id or not (citation.quote or "").strip():
+            return None
+        verified = RAGService.verify_citation(
+            cited_chunk_id=citation.chunk_id,
+            cited_page_number=citation.page_number,
+            source_quote=citation.quote,
+            retrieved_chunks=retrieved_chunks,
+            language=language,
+        )
+        return verified if verified.verified else None
+
+    def process_text(
+        self,
+        filename: str,
+        text: str,
+        document_id: str | None = None,
+    ) -> tuple[str, list[ExtractedPage], list[DocumentChunk], np.ndarray, str]:
+        cleaned = (text or "").replace("\x00", "").strip()
+        if len(cleaned) < 40:
+            raise ValueError("Pasted study notes are too short. Provide at least a few sentences.")
+        doc_id = document_id or str(uuid.uuid4())[:12]
+        # Preserve source order by grouping paragraphs into stable pseudo-pages.
+        blocks = [b.strip() for b in re.split(r"\n\s*\n", cleaned) if b.strip()]
+        pages: list[ExtractedPage] = []
+        current = ""
+        page_number = 1
+        for block in blocks:
+            candidate = f"{current}\n\n{block}".strip() if current else block
+            if current and len(candidate) > 2600:
+                pages.append(ExtractedPage(page_number=page_number, text=current))
+                page_number += 1
+                current = block
+            else:
+                current = candidate
+        if current:
+            pages.append(ExtractedPage(page_number=page_number, text=current))
+        if not pages:
+            pages = [ExtractedPage(page_number=1, text=cleaned[:12000])]
+        chunks = chunk_pages(pages, document_id=doc_id, document_name=filename)
+        if not chunks:
+            raise ValueError("Could not split the pasted text into usable study chunks.")
+        embeddings, provider = self.build_embeddings([c.text for c in chunks], task_type="RETRIEVAL_DOCUMENT")
+        return doc_id, pages, chunks, embeddings, provider
 
     def process_pdf(
         self,

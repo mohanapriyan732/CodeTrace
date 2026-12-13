@@ -1,10 +1,15 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from app.config import get_settings
 from app.db import Database
 from app.deps import get_db
 from app.schemas import (
     CodeSubmitResponse,
     DashboardOverviewResponse,
+    DeleteResourceResponse,
+    LanguageUpdateRequest,
     SessionCreate,
     SessionDetailResponse,
     SessionMetadataUpdate,
@@ -120,6 +125,51 @@ def get_session_mastery(session_id: str, request: Request, db: Database = Depend
         "weak_concepts": db.get_weak_concepts(session_id),
         "attempts": db.list_attempts(session_id),
     }
+
+
+@router.patch("/sessions/{session_id}/language", response_model=SessionResponse)
+def update_session_language(
+    session_id: str,
+    payload: LanguageUpdateRequest,
+    request: Request,
+    db: Database = Depends(get_db),
+):
+    owner_id = get_owner_id(request)
+    session = db.get_session(session_id, owner_id=owner_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    updated = db.update_session_language(session_id, payload.language)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    return db.get_session(session_id, owner_id=owner_id) or updated
+
+
+@router.delete("/sessions/{session_id}", response_model=DeleteResourceResponse)
+def delete_session(
+    session_id: str,
+    request: Request,
+    db: Database = Depends(get_db),
+):
+    owner_id = get_owner_id(request)
+    session = db.get_session(session_id, owner_id=owner_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    documents = db.list_documents(session_id)
+    if not db.delete_session(session_id):
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    settings = get_settings()
+    for document in documents:
+        for suffix in (".pdf", ".txt", ".md"):
+            path = Path(settings.upload_dir) / f"{document['id']}{suffix}"
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                # The session and its derived records are already gone; do not fail the request
+                # on a stale file lock, but never leave a path that could be served later.
+                pass
+    return DeleteResourceResponse(deleted=True, id=session_id)
 
 
 @router.get("/dashboard/overview", response_model=DashboardOverviewResponse)

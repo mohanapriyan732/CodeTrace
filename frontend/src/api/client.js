@@ -43,6 +43,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  updateSessionLanguage: (sessionId, language) =>
+    request(`/api/sessions/${sessionId}/language`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language }),
+    }),
+  deleteSession: (sessionId) =>
+    request(`/api/sessions/${sessionId}`, { method: 'DELETE' }),
   uploadDocument: (sessionId, file) => {
     const formData = new FormData()
     formData.append('file', file)
@@ -51,6 +59,65 @@ export const api = {
       body: formData,
     })
   },
+  ingestTextMaterial: (sessionId, { title, text }) =>
+    request(`/api/sessions/${sessionId}/documents/text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, text }),
+    }),
+  deleteDocument: (sessionId, documentId) =>
+    request(`/api/sessions/${sessionId}/documents/${documentId}`, { method: 'DELETE' }),
+  getStudyTopics: (sessionId) => request(`/api/sessions/${sessionId}/study/topics`),
+  refreshStudyTopics: (sessionId, documentId = null) =>
+    request(
+      `/api/sessions/${sessionId}/study/topics/refresh${documentId ? `?document_id=${encodeURIComponent(documentId)}` : ''}`,
+      { method: 'POST' },
+    ),
+  updateStudyTopic: (sessionId, topicId, payload) =>
+    request(`/api/sessions/${sessionId}/study/topics/${topicId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  generateStudyQuestion: (sessionId, payload = {}) =>
+    request(`/api/sessions/${sessionId}/study/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic_id: payload.topicId || null,
+        concept: payload.concept || null,
+        question_type: payload.questionType || null,
+        difficulty: payload.difficulty || null,
+        language: payload.language || null,
+        focus_weak: Boolean(payload.focusWeak),
+      }),
+    }),
+  evaluateStudyAnswer: (sessionId, { questionId, studentAnswer, language = null, repairOfAttemptId = null }) =>
+    request(`/api/sessions/${sessionId}/study/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question_id: questionId,
+        student_answer: studentAnswer,
+        language,
+        repair_of_attempt_id: repairOfAttemptId,
+      }),
+    }),
+  createRepairQuestion: (sessionId, { attemptId, language = null }) =>
+    request(`/api/sessions/${sessionId}/study/repair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attempt_id: attemptId, language }),
+    }),
+  askStudyMaterial: (sessionId, { question, language = null }) =>
+    request(`/api/sessions/${sessionId}/study/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, language }),
+    }),
+  getStudyReviews: (sessionId) => request(`/api/sessions/${sessionId}/study/reviews`),
+  getStudyReceipt: (sessionId, language = null) =>
+    request(`/api/sessions/${sessionId}/study/receipt${language ? `?language=${language}` : ''}`),
   submitCode: (sessionId, code, language, confirmLanguageMismatch = false) =>
     request(`/api/sessions/${sessionId}/code`, {
       method: 'POST',

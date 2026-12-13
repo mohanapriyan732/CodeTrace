@@ -5,6 +5,7 @@ const STATIC_ROUTES = {
   '/dashboard': 'dashboard',
   '/setup': 'setup',
   '/replay': 'replay',
+  '/study': 'study',
 }
 
 export function normalizePath(pathname) {
@@ -22,15 +23,15 @@ export function routeFromPath(pathname) {
   const path = normalizePath(pathname)
   if (STATIC_ROUTES[path]) return { route: STATIC_ROUTES[path], sessionId: null }
 
-  const workspaceMatch = path.match(/^\/workspace\/([^/]+)$/)
-  if (workspaceMatch) {
-    let sessionId = workspaceMatch[1]
+  const sessionMatch = path.match(/^\/(workspace|study)\/([^/]+)$/)
+  if (sessionMatch) {
+    let sessionId = sessionMatch[2]
     try {
       sessionId = decodeURIComponent(sessionId)
     } catch {
       // keep the raw segment if it is not valid percent-encoding
     }
-    return { route: 'workspace', sessionId }
+    return { route: sessionMatch[1], sessionId }
   }
 
   return { route: 'landing', sessionId: null }
@@ -38,6 +39,7 @@ export function routeFromPath(pathname) {
 
 export function pathForRoute(route, sessionId) {
   if (route === 'workspace' && sessionId) return `/workspace/${encodeURIComponent(sessionId)}`
+  if (route === 'study') return sessionId ? `/study/${encodeURIComponent(sessionId)}` : '/study'
   if (route === 'dashboard') return '/dashboard'
   if (route === 'setup') return '/setup'
   if (route === 'replay') return '/replay'

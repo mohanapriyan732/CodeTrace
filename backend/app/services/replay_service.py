@@ -188,7 +188,7 @@ def analyze_code_static_trace(
     )
 
     system_prompt = (
-        "You are CodeTrace's static code trace analyzer.\n"
+        "You are Noevanta's static code trace analyzer.\n"
         "Construct a 3 to 5 step educational variable-state walkthrough on a small concrete example input.\n"
         "Rules:\n"
         "1. Every step's `target_line` MUST be an exact non-blank line number between 1 and the total line count.\n"

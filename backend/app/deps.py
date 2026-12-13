@@ -5,6 +5,9 @@ from app.services.ai_provider_manager import AIProviderManager
 from app.services.answer_evaluator import AnswerEvaluatorService
 from app.services.gemini_client import GeminiClient
 from app.services.rag_service import RAGService
+from app.services.study_evaluator import StudyEvaluatorService
+from app.services.study_generator import StudyGeneratorService
+from app.services.topic_service import TopicExtractionService
 from app.services.viva_generator import VivaGeneratorService
 
 
@@ -32,3 +35,15 @@ def get_viva_generator() -> VivaGeneratorService:
 
 def get_answer_evaluator() -> AnswerEvaluatorService:
     return AnswerEvaluatorService(gemini_client=get_ai_provider_manager())
+
+
+def get_topic_service() -> TopicExtractionService:
+    return TopicExtractionService(gemini_client=get_ai_provider_manager())
+
+
+def get_study_generator() -> StudyGeneratorService:
+    return StudyGeneratorService(gemini_client=get_ai_provider_manager())
+
+
+def get_study_evaluator() -> StudyEvaluatorService:
+    return StudyEvaluatorService(gemini_client=get_ai_provider_manager())
