@@ -158,7 +158,7 @@ export default function SessionSetupPage({ onSessionReady, onStudyReady, initial
         <div className="rounded-2xl border border-charcoal-700 bg-charcoal-900 p-5 space-y-4">
           <div className="flex items-center gap-2 text-emerald-300 text-sm font-semibold">
             <CheckCircle2 className="h-4 w-4" />
-            PDF indexed ({uploadResult.page_count} pages, {uploadResult.chunk_count} chunks)
+            PDF indexed ({uploadResult.page_count} pages, {uploadResult.chunk_count} chunks, {uploadResult.topic_count ?? 0} topics)
           </div>
 
           <div className="rounded-xl border border-charcoal-700 bg-charcoal-950 p-4 space-y-3">

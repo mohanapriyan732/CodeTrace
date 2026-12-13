@@ -194,6 +194,7 @@ class DocumentUploadResponse(BaseModel):
     filename: str
     page_count: int
     chunk_count: int
+    topic_count: int = 0
     embedding_provider: str
     pages_preview: list[ExtractedPage]
     detected_metadata: DetectedMetadata | None = None
@@ -473,6 +474,9 @@ class StudyTopicsResponse(BaseModel):
     topics: list[TopicResponse]
     documents: list[dict]
     note: str | None = None
+    # "missing" tells the client to recover a material whose topic map was not
+    # persisted (for example, a session created before atomic initialization).
+    topic_status: Literal["no_material", "ready", "missing", "failed"] = "ready"
 
 
 class ReviewRecordResponse(BaseModel):

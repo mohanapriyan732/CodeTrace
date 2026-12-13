@@ -556,6 +556,66 @@ class Database:
             )
         return self.get_session(session_id)
 
+    def _insert_document_and_chunks(
+        self,
+        conn,
+        *,
+        document_id: str,
+        session_id: str,
+        filename: str,
+        page_count: int,
+        chunks: list[DocumentChunk],
+        embeddings: np.ndarray,
+        embedding_provider: str,
+        source_type: str,
+        storage_key: str | None,
+        content_type: str | None,
+        size_bytes: int | None,
+        now: str,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO documents (
+                id, session_id, filename, page_count, chunk_count, embedding_provider,
+                source_type, storage_key, content_type, size_bytes, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                document_id,
+                session_id,
+                filename,
+                page_count,
+                len(chunks),
+                embedding_provider,
+                source_type,
+                storage_key,
+                content_type,
+                size_bytes,
+                now,
+            ),
+        )
+        for chunk, vec in zip(chunks, embeddings):
+            conn.execute(
+                """
+                INSERT INTO document_chunks (
+                    chunk_id, document_id, session_id, document_name, page_number,
+                    chunk_index, text, char_count, embedding_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    chunk.chunk_id,
+                    chunk.document_id,
+                    session_id,
+                    chunk.document_name,
+                    chunk.page_number,
+                    chunk.chunk_index,
+                    chunk.text,
+                    chunk.char_count,
+                    json.dumps(vec.tolist()),
+                ),
+            )
+
     def save_document_and_chunks(
         self,
         document_id: str,
@@ -570,50 +630,76 @@ class Database:
         content_type: str | None = None,
         size_bytes: int | None = None,
     ) -> None:
+        with self.connect() as conn:
+            self._insert_document_and_chunks(
+                conn,
+                document_id=document_id,
+                session_id=session_id,
+                filename=filename,
+                page_count=page_count,
+                chunks=chunks,
+                embeddings=embeddings,
+                embedding_provider=embedding_provider,
+                source_type=source_type,
+                storage_key=storage_key,
+                content_type=content_type,
+                size_bytes=size_bytes,
+                now=_utc_now(),
+            )
+
+    def save_document_chunks_and_topics(
+        self,
+        *,
+        document_id: str,
+        session_id: str,
+        filename: str,
+        page_count: int,
+        chunks: list[DocumentChunk],
+        embeddings: np.ndarray,
+        embedding_provider: str,
+        source_type: str,
+        storage_key: str | None,
+        content_type: str | None,
+        size_bytes: int | None,
+        document_title: str,
+        subject: str,
+        topics: list[dict],
+        source: str,
+        confidence: str,
+    ) -> list[dict]:
+        """Persist a material and its topic map in one transaction.
+
+        A document must never be visible without the topics that make it usable.
+        Either every row is committed, or the session is left unchanged.
+        """
         now = _utc_now()
         with self.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO documents (
-                    id, session_id, filename, page_count, chunk_count, embedding_provider,
-                    source_type, storage_key, content_type, size_bytes, created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    document_id,
-                    session_id,
-                    filename,
-                    page_count,
-                    len(chunks),
-                    embedding_provider,
-                    source_type,
-                    storage_key,
-                    content_type,
-                    size_bytes,
-                    now,
-                ),
+            self._insert_document_and_chunks(
+                conn,
+                document_id=document_id,
+                session_id=session_id,
+                filename=filename,
+                page_count=page_count,
+                chunks=chunks,
+                embeddings=embeddings,
+                embedding_provider=embedding_provider,
+                source_type=source_type,
+                storage_key=storage_key,
+                content_type=content_type,
+                size_bytes=size_bytes,
+                now=now,
             )
-            for chunk, vec in zip(chunks, embeddings):
-                conn.execute(
-                    """
-                    INSERT INTO document_chunks (
-                        chunk_id, document_id, session_id, document_name, page_number,
-                        chunk_index, text, char_count, embedding_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        chunk.chunk_id,
-                        chunk.document_id,
-                        session_id,
-                        chunk.document_name,
-                        chunk.page_number,
-                        chunk.chunk_index,
-                        chunk.text,
-                        chunk.char_count,
-                        json.dumps(vec.tolist()),
-                    ),
-                )
+            return self._insert_topics(
+                conn,
+                session_id=session_id,
+                document_id=document_id,
+                document_title=document_title,
+                subject=subject,
+                topics=topics,
+                source=source,
+                confidence=confidence,
+                now=now,
+            )
 
     def replace_document_chunks(
         self,
@@ -777,6 +863,67 @@ class Database:
 
     # ---- Material-first study mode ----
 
+    def _insert_topics(
+        self,
+        conn,
+        *,
+        session_id: str,
+        document_id: str,
+        document_title: str,
+        subject: str,
+        topics: list[dict],
+        source: str,
+        confidence: str,
+        now: str,
+    ) -> list[dict]:
+        # Replace, never append: retries/recovery cannot duplicate a topic map.
+        conn.execute(
+            "DELETE FROM document_topics WHERE document_id = ? AND session_id = ?",
+            (document_id, session_id),
+        )
+        saved: list[dict] = []
+        for topic in topics:
+            topic_id = str(uuid.uuid4())[:12]
+            concepts = [str(c)[:120] for c in (topic.get("concepts") or [])][:8]
+            conn.execute(
+                """
+                INSERT INTO document_topics (
+                    id, document_id, session_id, title, subject, summary, concepts_json,
+                    page_start, page_end, confidence, source, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    topic_id,
+                    document_id,
+                    session_id,
+                    str(topic.get("title") or document_title)[:120],
+                    (subject or "")[:80],
+                    str(topic.get("summary") or "")[:600],
+                    json.dumps(concepts),
+                    topic.get("page_start"),
+                    topic.get("page_end"),
+                    str(topic.get("confidence") or confidence or "medium")[:20],
+                    source,
+                    now,
+                ),
+            )
+            saved.append(
+                {
+                    "topic_id": topic_id,
+                    "document_id": document_id,
+                    "document_name": document_title,
+                    "title": str(topic.get("title") or document_title)[:120],
+                    "subject": subject,
+                    "summary": str(topic.get("summary") or "")[:600],
+                    "concepts": concepts,
+                    "page_start": topic.get("page_start"),
+                    "page_end": topic.get("page_end"),
+                    "confidence": str(topic.get("confidence") or confidence or "medium")[:20],
+                    "source": source,
+                }
+            )
+        return saved
+
     def save_topics(
         self,
         session_id: str,
@@ -787,54 +934,18 @@ class Database:
         source: str,
         confidence: str,
     ) -> list[dict]:
-        now = _utc_now()
-        saved: list[dict] = []
         with self.connect() as conn:
-            conn.execute(
-                "DELETE FROM document_topics WHERE document_id = ? AND session_id = ?",
-                (document_id, session_id),
+            return self._insert_topics(
+                conn,
+                session_id=session_id,
+                document_id=document_id,
+                document_title=document_title,
+                subject=subject,
+                topics=topics,
+                source=source,
+                confidence=confidence,
+                now=_utc_now(),
             )
-            for topic in topics:
-                topic_id = str(uuid.uuid4())[:12]
-                concepts = [str(c)[:120] for c in (topic.get("concepts") or [])][:8]
-                conn.execute(
-                    """
-                    INSERT INTO document_topics (
-                        id, document_id, session_id, title, subject, summary, concepts_json,
-                        page_start, page_end, confidence, source, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        topic_id,
-                        document_id,
-                        session_id,
-                        str(topic.get("title") or document_title)[:120],
-                        (subject or "")[:80],
-                        str(topic.get("summary") or "")[:600],
-                        json.dumps(concepts),
-                        topic.get("page_start"),
-                        topic.get("page_end"),
-                        str(topic.get("confidence") or confidence or "medium")[:20],
-                        source,
-                        now,
-                    ),
-                )
-                saved.append(
-                    {
-                        "topic_id": topic_id,
-                        "document_id": document_id,
-                        "document_name": document_title,
-                        "title": str(topic.get("title") or document_title)[:120],
-                        "subject": subject,
-                        "summary": str(topic.get("summary") or "")[:600],
-                        "concepts": concepts,
-                        "page_start": topic.get("page_start"),
-                        "page_end": topic.get("page_end"),
-                        "confidence": str(topic.get("confidence") or confidence or "medium")[:20],
-                        "source": source,
-                    }
-                )
-        return saved
 
     def list_topics(self, session_id: str) -> list[dict]:
         with self.connect() as conn:

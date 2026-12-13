@@ -1,3 +1,5 @@
+import logging
+import threading
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -33,6 +35,23 @@ from app.services.study_generator import REFUSAL_EN, REFUSAL_TA, StudyGeneratorS
 from app.services.topic_service import TopicExtractionService
 
 router = APIRouter(prefix="/api/sessions", tags=["study"])
+logger = logging.getLogger("noevanta.study")
+
+# Topic extraction is a synchronous, paid AI call. Serialising recovery per
+# session prevents two tabs/retries from launching duplicate extractions for the
+# same material. The database write itself also replaces, never appends.
+_topic_locks: dict[str, threading.Lock] = {}
+_topic_locks_guard = threading.Lock()
+
+
+def _topic_lock(session_id: str) -> threading.Lock:
+    with _topic_locks_guard:
+        lock = _topic_locks.get(session_id)
+        if lock is None:
+            lock = threading.Lock()
+            _topic_locks[session_id] = lock
+        return lock
+
 
 MASTERY_EXPLANATION_EN = (
     "Mastery starts at 50 per concept. MASTERED adds 25, PARTIAL adds 5, MISCONCEPTION subtracts 15 (bounded 0-100). "
@@ -70,11 +89,18 @@ def _topics_response(db: Database, session_id: str, note: str | None = None) -> 
         score = mastery.get(normalize_concept_tag(concepts[0])) if concepts else None
         topics.append(TopicResponse(**t, mastery_score=score))
     documents = db.list_documents(session_id)
+    if not documents:
+        topic_status = "no_material"
+    elif not topics:
+        topic_status = "missing"
+    else:
+        topic_status = "ready"
     return StudyTopicsResponse(
         session_id=session_id,
         topics=topics,
         documents=documents,
         note=note,
+        topic_status=topic_status,
     )
 
 
@@ -133,7 +159,7 @@ def list_study_topics(session_id: str, request: Request, db: Database = Depends(
     if not db.list_documents(session_id):
         note = "Upload a PDF or paste text to begin Study Mode."
     elif not db.list_topics(session_id):
-        note = "Material is indexed, but no topics were extracted yet. Use Refresh topics."
+        note = "Material is indexed, but its topic map has not been generated yet. Retry topic extraction."
     return _topics_response(db, session_id, note=note)
 
 
@@ -142,36 +168,55 @@ def refresh_topics(
     session_id: str,
     request: Request,
     document_id: str | None = Query(default=None),
+    force: bool = Query(default=False),
     db: Database = Depends(get_db),
     topics_service: TopicExtractionService = Depends(get_topic_service),
 ):
     session = _owned_session(db, request, session_id)
-    docs = db.list_documents(session_id)
-    if not docs:
-        raise HTTPException(status_code=400, detail="Upload study material first.")
-    targets = [d for d in docs if (document_id is None or d["id"] == document_id)]
-    if not targets:
-        raise HTTPException(status_code=404, detail="Document not found in this session.")
+    # Serialise topic extraction per session so concurrent requests (two tabs,
+    # refresh + auto-recovery) do not run duplicate extractions of the same
+    # material. The DB write replaces (never appends) the topic map.
+    with _topic_lock(session_id):
+        docs = db.list_documents(session_id)
+        if not docs:
+            raise HTTPException(status_code=400, detail="Upload study material first.")
+        targets = [d for d in docs if (document_id is None or d["id"] == document_id)]
+        if not targets:
+            raise HTTPException(status_code=404, detail="Document not found in this session.")
+        if not force and document_id is None and db.list_topics(session_id):
+            # Recovery path: the material already has a topic map.
+            return _topics_response(db, session_id)
 
-    chunks, _, _ = db.get_session_chunks(session_id)
-    for doc in targets:
-        doc_chunks = [c for c in chunks if c.document_id == doc["id"]]
-        if not doc_chunks:
-            continue
-        pages = _pages_from_chunks(doc_chunks)
-        try:
-            extracted = topics_service.extract_topics(doc["filename"], pages, session.feedback_language)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        db.save_topics(
-            session_id=session_id,
-            document_id=doc["id"],
-            document_title=doc["filename"],
-            subject=extracted["subject"],
-            topics=extracted["topics"],
-            source=extracted["source"],
-            confidence=extracted["confidence"],
-        )
+        chunks, _, _ = db.get_session_chunks(session_id)
+        for doc in targets:
+            doc_chunks = [c for c in chunks if c.document_id == doc["id"]]
+            if not doc_chunks:
+                continue
+            pages = _pages_from_chunks(doc_chunks)
+            try:
+                extracted = topics_service.extract_topics(doc["filename"], pages, session.feedback_language)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except Exception as exc:  # noqa: BLE001 - surfaced to the client
+                logger.exception("Topic extraction failed for document %s", doc["id"])
+                raise HTTPException(
+                    status_code=502,
+                    detail="Topic extraction failed. Your material is saved; please retry.",
+                ) from exc
+            if not extracted.get("topics"):
+                raise HTTPException(
+                    status_code=502,
+                    detail="No topics could be extracted. Your material is saved; please retry.",
+                )
+            db.save_topics(
+                session_id=session_id,
+                document_id=doc["id"],
+                document_title=doc["filename"],
+                subject=extracted["subject"],
+                topics=extracted["topics"],
+                source=extracted["source"],
+                confidence=extracted["confidence"],
+            )
     return _topics_response(db, session_id)
 
 

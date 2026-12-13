@@ -8,6 +8,10 @@ from app.services.security import sanitize_untrusted_text
 MAX_PROMPT_CHARS = 14000
 MAX_TOPICS = 12
 
+
+class TopicInitializationError(RuntimeError):
+    """Topic extraction failed before a material could be fully initialized."""
+
 _STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "into", "are", "was", "were",
     "have", "has", "had", "not", "but", "you", "your", "can", "will", "which", "when",

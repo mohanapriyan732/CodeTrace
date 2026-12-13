@@ -16,7 +16,7 @@ from app.services.language_detector import detect_pdf_languages, evaluate_langua
 from app.services.rag_service import RAGService
 from app.services.security import enforce_rate_limit, get_owner_id, validate_pdf_upload
 from app.services.storage_service import StorageError, delete_object_with_retry, material_storage_key
-from app.services.topic_service import TopicExtractionService
+from app.services.topic_service import TopicExtractionService, TopicInitializationError
 
 router = APIRouter(prefix="/api/sessions", tags=["documents"])
 logger = logging.getLogger("noevanta.storage")
@@ -88,7 +88,36 @@ def _store_material(
     content_type: str,
     size_bytes: int,
 ) -> tuple[DocumentUploadResponse, object | None]:
-    db.save_document_and_chunks(
+    full_text = "\n".join(p.text for p in pages[:30])[:20000]
+    pdf_langs = detect_pdf_languages(full_text)
+
+    # Extract first, persist second. A crash or timeout during extraction must
+    # leave the session untouched instead of committing a document with no topics.
+    try:
+        extracted = topics_service.extract_topics(filename, pages, session.feedback_language)
+    except ValueError as exc:
+        raise TopicInitializationError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - surfaced as a clean 502 by the route
+        raise TopicInitializationError(
+            "Topics could not be extracted from this material. Nothing was saved; please retry."
+        ) from exc
+    if not extracted.get("topics"):
+        raise TopicInitializationError(
+            "No topics could be extracted from this material. Nothing was saved; please retry."
+        )
+
+    subject = extracted["subject"]
+    confidence = extracted["confidence"]
+    first_topic = extracted["topics"][0]
+    assignment = first_topic["title"]
+    concepts: list[str] = []
+    for topic in extracted["topics"]:
+        for concept in topic.get("concepts") or []:
+            if concept not in concepts:
+                concepts.append(concept)
+    concepts = concepts[:10]
+
+    saved_topics = db.save_document_chunks_and_topics(
         document_id=doc_id,
         session_id=session.id,
         filename=filename,
@@ -100,52 +129,30 @@ def _store_material(
         storage_key=storage_key,
         content_type=content_type,
         size_bytes=size_bytes,
+        document_title=filename,
+        subject=subject,
+        topics=extracted["topics"],
+        source=extracted["source"],
+        confidence=confidence,
     )
 
-    full_text = "\n".join(p.text for p in pages[:30])[:20000]
-    pdf_langs = detect_pdf_languages(full_text)
-    try:
-        extracted = topics_service.extract_topics(filename, pages, session.feedback_language)
-    except ValueError:
-        extracted = None
-
-    concepts: list[str] = []
-    subject = None
-    assignment = None
-    confidence = "low"
     notes: list[str] = []
-    if extracted:
-        subject = extracted["subject"]
-        confidence = extracted["confidence"]
-        first_topic = extracted["topics"][0] if extracted["topics"] else None
-        assignment = first_topic["title"] if first_topic else None
-        for topic in extracted["topics"]:
-            for concept in topic.get("concepts") or []:
-                if concept not in concepts:
-                    concepts.append(concept)
-        concepts = concepts[:10]
-        db.save_topics(
-            session_id=session.id,
-            document_id=doc_id,
-            document_title=filename,
-            subject=subject,
-            topics=extracted["topics"],
-            source=extracted["source"],
-            confidence=confidence,
-        )
-        if extracted["source"] == "heuristic":
-            notes.append("Topics were extracted with a local heuristic; review and edit them if needed.")
-    else:
-        notes.append("No topics could be extracted from this material.")
+    if extracted["source"] == "heuristic":
+        notes.append("Topics were extracted with a local heuristic; review and edit them if needed.")
 
-    db.update_session_detected_metadata(
-        session.id,
-        detected_subject=subject,
-        detected_assignment=assignment,
-        detected_programming_languages=pdf_langs,
-        detected_concepts=concepts,
-        detection_confidence=confidence,
-    )
+    # Secondary metadata must not turn a fully committed material into a failed
+    # upload (which would tempt the learner to upload the same PDF again).
+    try:
+        db.update_session_detected_metadata(
+            session.id,
+            detected_subject=subject,
+            detected_assignment=assignment,
+            detected_programming_languages=pdf_langs,
+            detected_concepts=concepts,
+            detection_confidence=confidence,
+        )
+    except Exception:  # noqa: BLE001 - topic map is already safely committed
+        logger.exception("Could not persist detected metadata for session %s", session.id)
 
     mismatch = evaluate_language_mismatch(
         selected_language=session.programming_language,
@@ -159,6 +166,7 @@ def _store_material(
         filename=filename,
         page_count=len(pages),
         chunk_count=len(chunks),
+        topic_count=len(saved_topics),
         embedding_provider=provider,
         pages_preview=pages[:5],
         detected_metadata=DetectedMetadata(
@@ -227,6 +235,12 @@ async def upload_document(
             content_type="application/pdf",
             size_bytes=len(content),
         )
+    except TopicInitializationError as exc:
+        try:
+            storage.delete(storage_key)
+        except StorageError:
+            pass
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception:
         try:
             storage.delete(storage_key)
@@ -300,6 +314,13 @@ def ingest_text_material(
             content_type="text/plain; charset=utf-8",
             size_bytes=len(encoded),
         )
+    except TopicInitializationError as exc:
+        if storage_key:
+            try:
+                storage.delete(storage_key)
+            except StorageError:
+                pass
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception:
         if storage_key:
             try:

@@ -2,7 +2,7 @@
 
 **Understand → Practise → Explain → Prove**
 
-Live application: **https://codetrace-frontend-one.vercel.app**
+Live application: **https://noevanta-frontend-2.vercel.app**
 
 Demo video: **[Watch the narrated walkthrough](frontend/demo-output/noevanta-final-demo.mp4)** (3:59, 1920×1080, English captions).
 

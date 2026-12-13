@@ -68,9 +68,9 @@ export const api = {
   deleteDocument: (sessionId, documentId) =>
     request(`/api/sessions/${sessionId}/documents/${documentId}`, { method: 'DELETE' }),
   getStudyTopics: (sessionId) => request(`/api/sessions/${sessionId}/study/topics`),
-  refreshStudyTopics: (sessionId, documentId = null) =>
+  refreshStudyTopics: (sessionId, documentId = null, options = {}) =>
     request(
-      `/api/sessions/${sessionId}/study/topics/refresh${documentId ? `?document_id=${encodeURIComponent(documentId)}` : ''}`,
+      `/api/sessions/${sessionId}/study/topics/refresh${documentId ? `?document_id=${encodeURIComponent(documentId)}` : ''}${options.force ? `${documentId ? '&' : '?'}force=true` : ''}`,
       { method: 'POST' },
     ),
   updateStudyTopic: (sessionId, topicId, payload) =>

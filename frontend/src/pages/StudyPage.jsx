@@ -199,6 +199,42 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  // 'idle' | 'extracting' | 'failed' — drives the topic-map recovery UI.
+  const [topicRecovery, setTopicRecovery] = useState('idle')
+  const autoRecoveryAttempted = useRef(new Set())
+
+  const reloadMaterial = async () => {
+    const [tops, det] = await Promise.all([api.getStudyTopics(sessionId), api.getSessionDetail(sessionId)])
+    setTopicsData(tops)
+    setDetail(det)
+    return tops
+  }
+
+  // A material that exists but has no topic map is recovered (once) from the
+  // stored chunks, so revisits and refreshes never require re-uploading.
+  const ensureTopicsReady = useCallback(async (tops) => {
+    if (!tops) return tops
+    const docs = tops.documents || []
+    if (!docs.length || (tops.topics || []).length > 0) return tops
+    if (autoRecoveryAttempted.current.has(sessionId)) return tops
+    autoRecoveryAttempted.current.add(sessionId)
+    setTopicRecovery('extracting')
+    try {
+      const recovered = await api.refreshStudyTopics(sessionId)
+      setTopicsData(recovered)
+      if ((recovered.topics || []).length > 0) {
+        setTopicRecovery('idle')
+        setNotice('Topics were extracted from your saved material.')
+      } else {
+        setTopicRecovery('failed')
+      }
+      return recovered
+    } catch (err) {
+      setTopicRecovery('failed')
+      setError(`Topics could not be extracted automatically: ${err.message || 'try again.'}`)
+      return tops
+    }
+  }, [sessionId])
 
   const loadAll = useCallback(async () => {
     if (!sessionId) return
@@ -213,6 +249,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
       setReviews(revs)
       setLanguage(det.session.feedback_language || 'en')
       setError('')
+      await ensureTopicsReady(tops)
     } catch (err) {
       if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
         onInvalidSession?.()
@@ -220,7 +257,7 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
       }
       setError(err.message)
     }
-  }, [sessionId, onInvalidSession])
+  }, [sessionId, onInvalidSession, ensureTopicsReady])
 
   useEffect(() => { loadAll() }, [loadAll])
 
@@ -244,18 +281,16 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
     }
   }
 
-  const reloadMaterial = async () => {
-    const [tops, det] = await Promise.all([api.getStudyTopics(sessionId), api.getSessionDetail(sessionId)])
-    setTopicsData(tops)
-    setDetail(det)
-  }
-
   const handleUpload = async (file) => {
     if (!file) return
     const result = await run('upload', () => api.uploadDocument(sessionId, file))
     if (result) {
       setNotice(`Indexed ${result.filename}: ${result.page_count} pages, ${result.chunk_count} chunks.`)
-      await run('reload', reloadMaterial)
+      const tops = await run('reload', reloadMaterial)
+      if (tops) {
+        autoRecoveryAttempted.current.delete(sessionId)
+        await ensureTopicsReady(tops)
+      }
     }
   }
 
@@ -269,7 +304,11 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
       setNotice(`Added "${result.filename}" with ${result.chunk_count} chunks.`)
       setPasteText('')
       setPasteOpen(false)
-      await run('reload', reloadMaterial)
+      const tops = await run('reload', reloadMaterial)
+      if (tops) {
+        autoRecoveryAttempted.current.delete(sessionId)
+        await ensureTopicsReady(tops)
+      }
     }
   }
 
@@ -290,10 +329,19 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   }
 
   const handleRefreshTopics = async () => {
-    const result = await run('topics', () => api.refreshStudyTopics(sessionId))
+    setTopicRecovery('extracting')
+    const result = await run('topics', () => api.refreshStudyTopics(sessionId, null, { force: true }))
     if (result) {
       setTopicsData(result)
-      setNotice('Topics re-extracted. Review and edit them if needed.')
+      if ((result.topics || []).length > 0) {
+        setTopicRecovery('idle')
+        setNotice('Topics re-extracted. Review and edit them if needed.')
+      } else {
+        setTopicRecovery('failed')
+        setError('No topics could be extracted from this material. Your PDF is still saved; retry the extraction.')
+      }
+    } else {
+      setTopicRecovery('failed')
     }
   }
 
@@ -428,6 +476,33 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
   const topics = topicsData?.topics || []
   const reviewItems = reviews?.items || []
 
+  // Never render a silent empty topic list: with material present, show the
+  // extraction/retry state instead.
+  const renderTopicsEmpty = () => {
+    if (!documents.length) {
+      return <p className="text-xs text-slate-400">{topicsData?.note || 'Upload a PDF or paste text to begin Study Mode.'}</p>
+    }
+    if (topicRecovery === 'extracting') {
+      return (
+        <div className="flex items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-sky-200">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Extracting topics from your saved material…
+        </div>
+      )
+    }
+    return (
+      <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+        <div className="flex items-center gap-1.5 font-semibold text-amber-200">
+          <AlertTriangle className="h-3.5 w-3.5" /> Topics are not ready
+        </div>
+        <p>Your material is saved, but no topic map could be loaded.</p>
+        <button type="button" onClick={handleRefreshTopics} disabled={busy === 'topics' || topicRecovery === 'extracting'} className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-50">
+          <RefreshCw className={`h-3 w-3 ${busy === 'topics' || topicRecovery === 'extracting' ? 'animate-spin' : ''}`} /> Retry topic extraction
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-charcoal-700 bg-charcoal-900 px-4 py-3">
@@ -533,13 +608,11 @@ export default function StudyPage({ sessionId, initialIntent = null, onOpenViva,
           <section className="rounded-xl border border-charcoal-700 bg-charcoal-900 p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-charcoal-700 pb-2">
               <h2 className="text-sm font-semibold text-slate-100">Topics</h2>
-              <button type="button" onClick={handleRefreshTopics} disabled={busy === 'topics'} className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200 disabled:opacity-50">
-                <RefreshCw className={`h-3 w-3 ${busy === 'topics' ? 'animate-spin' : ''}`} /> Refresh
+              <button type="button" onClick={handleRefreshTopics} disabled={busy === 'topics' || topicRecovery === 'extracting'} className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200 disabled:opacity-50">
+                <RefreshCw className={`h-3 w-3 ${busy === 'topics' || topicRecovery === 'extracting' ? 'animate-spin' : ''}`} /> Refresh
               </button>
             </div>
-            {topics.length === 0 ? (
-              <p className="text-xs text-slate-400">{topicsData?.note || 'No topics yet. Add material and refresh.'}</p>
-            ) : (
+            {topics.length === 0 ? renderTopicsEmpty() : (
               <div className="space-y-1.5">
                 <button type="button" onClick={() => setSelectedTopicId('')} className={`w-full rounded-lg border px-3 py-2 text-left text-xs ${!selectedTopicId ? 'border-teal-500/50 bg-teal-500/10 text-teal-200' : 'border-charcoal-700 bg-charcoal-850 text-slate-300'}`}>
                   All topics (mixed practice)
