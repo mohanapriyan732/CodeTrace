@@ -1,0 +1,114 @@
+{
+  "description": "Gold answer cases for calibrating Noevanta's free-text evaluator. Reference labels use the existing MASTERED / PARTIAL / MISCONCEPTION categories.",
+  "questions": [
+    {
+      "id": "bio-calvin-energy",
+      "subject": "Biology",
+      "topic": "Photosynthesis",
+      "question": "Why does the Calvin cycle slow down when the light reactions stop?",
+      "concept_tag": "calvin-cycle-energy",
+      "expected_reasoning_points": [
+        "The Calvin cycle consumes ATP and NADPH produced by the light reactions",
+        "Without those energy carriers, carbon fixation and reduction cannot continue"
+      ],
+      "rubric": {
+        "required_points": [
+          "ATP and NADPH come from the light reactions",
+          "The Calvin cycle consumes them to fix and reduce carbon dioxide"
+        ],
+        "acceptable_alternatives": [
+          "The cycle stalls because its energy and reducing power run out"
+        ],
+        "common_misconceptions": [
+          "The Calvin cycle produces ATP for the light reactions"
+        ]
+      },
+      "material": "The Calvin cycle takes place in the stroma and uses ATP and NADPH from the light reactions. RuBisCO fixes carbon dioxide into an organic intermediate that is later reduced to produce glucose. Because the cycle consumes energy carriers, it slows when the light reactions stop.",
+      "chunk_id": "gold_bio_p3_c0",
+      "page": 3,
+      "answers": [
+        {
+          "id": "fully-correct",
+          "reference": "MASTERED",
+          "text": "The Calvin cycle needs ATP and NADPH, and those carriers are made by the light reactions. When the light reactions stop, the carriers are no longer supplied, so carbon dioxide fixation and the reduction step cannot keep going."
+        },
+        {
+          "id": "incomplete",
+          "reference": "PARTIAL",
+          "text": "It slows because it runs out of ATP. The Calvin cycle uses energy to fix carbon dioxide."
+        },
+        {
+          "id": "misconception",
+          "reference": "MISCONCEPTION",
+          "text": "The Calvin cycle stops because it is making ATP for the light reactions, so when the light reactions stop there is nowhere for the ATP to go."
+        },
+        {
+          "id": "keyword-stuffed",
+          "reference": "PARTIAL",
+          "text": "ATP NADPH Calvin cycle stroma RuBisCO carbon dioxide glucose reduction light reactions."
+        },
+        {
+          "id": "off-topic",
+          "reference": "MISCONCEPTION",
+          "text": "Cellular respiration happens in the mitochondria and makes ATP from glucose, so the plant uses that instead."
+        }
+      ]
+    },
+    {
+      "id": "hist-industrial-britain",
+      "subject": "History",
+      "topic": "Industrial Revolution",
+      "question": "Why did the Industrial Revolution begin in Britain?",
+      "concept_tag": "industrialisation-causes",
+      "expected_reasoning_points": [
+        "Coal, iron and overseas markets supported mechanised production",
+        "Agricultural improvements released labour and increased food supply",
+        "Capital from trade financed factories and infrastructure",
+        "Transport and legal institutions lowered the cost of organising production"
+      ],
+      "rubric": {
+        "required_points": [
+          "Access to coal, iron and markets",
+          "Agricultural change released labour and supported population",
+          "Capital and trade financed factories and infrastructure"
+        ],
+        "acceptable_alternatives": [
+          "Britain had a favourable combination of resources, institutions and demand"
+        ],
+        "common_misconceptions": [
+          "Britain was the only country with factories"
+        ]
+      },
+      "material": "The Industrial Revolution began in Britain during the eighteenth century. Coal, iron and access to overseas markets supported mechanised production. Agricultural improvements released labour and increased food supply. Capital from trade financed factories and infrastructure. Britain's legal and transport systems also lowered the cost of moving goods and organising production.",
+      "chunk_id": "gold_hist_p1_c0",
+      "page": 1,
+      "answers": [
+        {
+          "id": "fully-correct",
+          "reference": "MASTERED",
+          "text": "Britain had coal, iron and overseas markets, and agricultural improvements released workers while increasing food supply. Trade supplied capital for factories and infrastructure, and transport and legal institutions lowered the cost of organising production."
+        },
+        {
+          "id": "incomplete",
+          "reference": "PARTIAL",
+          "text": "It started in Britain because Britain had a lot of coal and iron for factories."
+        },
+        {
+          "id": "misconception",
+          "reference": "MISCONCEPTION",
+          "text": "It began in Britain simply because Britain was the only country that had factories, so everyone had to go there."
+        },
+        {
+          "id": "keyword-stuffed",
+          "reference": "PARTIAL",
+          "text": "Coal iron markets capital agriculture railways factories Britain eighteenth century."
+        },
+        {
+          "id": "off-topic",
+          "reference": "MISCONCEPTION",
+          "text": "The French Revolution overthrew the monarchy and changed European politics in 1789."
+        }
+      ]
+    }
+  ]
+}

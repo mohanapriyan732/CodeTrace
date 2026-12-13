@@ -91,6 +91,20 @@ def test_all_providers_unavailable_returns_clear_error():
     assert "temporarily unavailable" in exc.value.message
 
 
+def test_all_providers_cooling_down_returns_retry_message():
+    gemini = FakeProvider(viva_output())
+    groq = FakeProvider(viva_output())
+    openrouter = FakeProvider(viva_output())
+    manager = manager_for(gemini, groq, openrouter)
+    manager.cooldowns = {name: 10_000_000_000.0 for name in manager.provider_order}
+
+    with pytest.raises(GeminiServiceError) as exc:
+        manager.generate_structured("sys", "user", LLMVivaQuestionOutput)
+
+    assert exc.value.status_code == 503
+    assert "cooling down" in exc.value.message
+
+
 def test_missing_keys_are_skipped():
     gemini = FakeProvider(viva_output(), is_configured=False)
     groq = FakeProvider(viva_output(), is_configured=False)

@@ -1,0 +1,113 @@
+{
+  "summary": {
+    "generated_at": "2026-12-13T09:59:33.075814+00:00",
+    "total_cases": 10,
+    "completed_cases": 9,
+    "errors": 1,
+    "accuracy": 1.0,
+    "false_mastered": 0,
+    "false_mastered_rate": 0.0,
+    "false_misconception": 0,
+    "false_misconception_rate": 0.0,
+    "confusion": {
+      "MASTERED->MASTERED": 2,
+      "MISCONCEPTION->MISCONCEPTION": 3,
+      "PARTIAL->PARTIAL": 4
+    },
+    "limitations": [
+      "LLM grading is probabilistic; this small gold set is a regression signal, not a guarantee.",
+      "Reference labels are author-assigned and should be reviewed by a second human for a formal study.",
+      "Provider/model changes can alter results; record the configured models when comparing runs."
+    ]
+  },
+  "rows": [
+    {
+      "question_id": "bio-calvin-energy",
+      "answer_id": "fully-correct",
+      "reference": "MASTERED",
+      "predicted": "MASTERED",
+      "error": null,
+      "evidence_coverage": "SUPPORTED",
+      "feedback": "Your answer is accurate and captures both the dependence of the Calvin cycle on ATP and NADPH produced by the light reactions, and the consequence of those carriers running out."
+    },
+    {
+      "question_id": "bio-calvin-energy",
+      "answer_id": "incomplete",
+      "reference": "PARTIAL",
+      "predicted": "PARTIAL",
+      "error": null,
+      "evidence_coverage": "SUPPORTED",
+      "feedback": "You correctly identified that the Calvin cycle uses ATP to fix carbon dioxide, but you missed the role of NADPH as a second crucial energy and reducing carrier produced by the light reactions."
+    },
+    {
+      "question_id": "bio-calvin-energy",
+      "answer_id": "misconception",
+      "reference": "MISCONCEPTION",
+      "predicted": "MISCONCEPTION",
+      "error": null,
+      "evidence_coverage": "INSUFFICIENT EVIDENCE",
+      "feedback": "Your answer contains a common misconception about the relationship between the Calvin cycle and light reactions. The light reactions produce ATP and NADPH, which are then consumed by the Calvin cycle to fix and reduce carbon dioxide, rather than the other way around."
+    },
+    {
+      "question_id": "bio-calvin-energy",
+      "answer_id": "keyword-stuffed",
+      "reference": "PARTIAL",
+      "predicted": "PARTIAL",
+      "error": null,
+      "evidence_coverage": "INSUFFICIENT EVIDENCE",
+      "feedback": "You listed several relevant keywords related to the Calvin cycle, but a list of keywords without an explanation is not sufficient. Please explain the causal relationship between the light reactions and the Calvin cycle."
+    },
+    {
+      "question_id": "bio-calvin-energy",
+      "answer_id": "off-topic",
+      "reference": "MISCONCEPTION",
+      "predicted": "MISCONCEPTION",
+      "error": null,
+      "evidence_coverage": "INSUFFICIENT EVIDENCE",
+      "feedback": "Your answer is off-topic because it discusses cellular respiration instead of explaining the direct relationship between the light reactions and the Calvin cycle."
+    },
+    {
+      "question_id": "hist-industrial-britain",
+      "answer_id": "fully-correct",
+      "reference": "MASTERED",
+      "predicted": "MASTERED",
+      "error": null,
+      "evidence_coverage": "SUPPORTED",
+      "feedback": "Your answer covers all the key causal factors accurately, including resources, agricultural changes, capital from trade, and institutional support."
+    },
+    {
+      "question_id": "hist-industrial-britain",
+      "answer_id": "incomplete",
+      "reference": "PARTIAL",
+      "predicted": "PARTIAL",
+      "error": null,
+      "evidence_coverage": "SUPPORTED",
+      "feedback": "You correctly identified that Britain had abundant coal and iron resources, which were essential for the Industrial Revolution. However, your answer is incomplete because it omits other critical causal factors mentioned in the text, such as agricultural improvements that released"
+    },
+    {
+      "question_id": "hist-industrial-britain",
+      "answer_id": "misconception",
+      "reference": "MISCONCEPTION",
+      "predicted": "MISCONCEPTION",
+      "error": null,
+      "evidence_coverage": "INSUFFICIENT EVIDENCE",
+      "feedback": "Your answer relies on a common misconception. Britain was not the only country with factories; rather, the Industrial Revolution began there due to a specific combination of resources, agricultural improvements, capital, and supportive institutions."
+    },
+    {
+      "question_id": "hist-industrial-britain",
+      "answer_id": "keyword-stuffed",
+      "reference": "PARTIAL",
+      "predicted": "PARTIAL",
+      "error": null,
+      "evidence_coverage": "SUPPORTED",
+      "feedback": "You listed several correct keywords related to the causes of the Industrial Revolution, but a list of keywords without an explanation is not enough to demonstrate full causal reasoning."
+    },
+    {
+      "question_id": "hist-industrial-britain",
+      "answer_id": "off-topic",
+      "reference": "MISCONCEPTION",
+      "predicted": null,
+      "error": "All configured AI providers are temporarily unavailable (gemini: 503, groq: 502, openrouter: 502). Please retry shortly."
+    }
+  ]
+}

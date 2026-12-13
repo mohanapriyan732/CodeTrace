@@ -11,12 +11,29 @@ def test_health_endpoint():
     data = resp.json()
     assert data["status"] == "ok"
     assert data["service"] == "CodeTrace API"
+    assert data["database_ready"] is True
+    assert data["database_backend"] == "sqlite"
+    assert data["storage_ready"] is True
+    assert data["storage_backend"] == "local"
+
+
+def test_request_id_is_returned_and_can_be_correlated():
+    client = TestClient(app)
+    generated = client.get("/health")
+    assert generated.status_code == 200
+    assert generated.headers.get("x-request-id")
+
+    supplied = client.get("/health", headers={"X-Request-ID": "judge-run-123"})
+    assert supplied.headers.get("x-request-id") == "judge-run-123"
 
 
 def test_production_config_requires_explicit_security_values(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("ALLOWED_ORIGINS", "*")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@example.invalid:5432/db")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-key")
     get_settings.cache_clear()
 
     try:

@@ -2,12 +2,14 @@ from functools import lru_cache
 
 from fastapi import Depends
 
+from app.config import get_settings
 from app.db import Database
 from app.services.ai_provider_manager import AIProviderManager
 from app.services.answer_evaluator import AnswerEvaluatorService
 from app.services.gemini_client import GeminiClient
 from app.services.rag_service import RAGService
 from app.services.review_service import SpacedRepetitionService
+from app.services.storage_service import LocalStorage, SupabaseStorage
 from app.services.study_evaluator import StudyEvaluatorService
 from app.services.study_generator import StudyGeneratorService
 from app.services.topic_service import TopicExtractionService
@@ -54,3 +56,16 @@ def get_study_evaluator() -> StudyEvaluatorService:
 
 def get_review_service(db: Database = Depends(get_db)) -> SpacedRepetitionService:
     return SpacedRepetitionService(db=db)
+
+
+@lru_cache
+def get_storage_service():
+    settings = get_settings()
+    if settings.supabase_storage_configured:
+        return SupabaseStorage(
+            url=settings.supabase_url,
+            service_role_key=settings.supabase_service_role_key,
+            bucket=settings.supabase_storage_bucket,
+            timeout_seconds=settings.supabase_timeout_seconds,
+        )
+    return LocalStorage(settings.upload_dir)

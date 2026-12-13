@@ -232,6 +232,7 @@ export default function WorkspacePage({ sessionId, initialIntent = null, onOpenR
             attempts={detail.attempts}
             onUploadPdf={handleUploadPdf}
             uploadingPdf={uploadingPdf}
+            onPracticeConcept={(concept) => handleGenerateQuestion({ focusConcept: concept })}
           />
         </div>
       </div>

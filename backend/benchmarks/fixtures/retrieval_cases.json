@@ -1,0 +1,277 @@
+{
+  "description": "Reproducible retrieval benchmark for Noevanta. Each document is a short multi-page learning text; supported questions name the expected page and an exact quote that must be verified. Unsupported questions are intentionally absent from the document.",
+  "documents": [
+    {
+      "id": "cs-binary-search",
+      "name": "cs_binary_search.pdf",
+      "subject": "Computer Science",
+      "pages": [
+        {
+          "page": 1,
+          "text": "Arrays store elements in contiguous memory, so accessing an element by index takes constant time. A sorted array enables searching without inspecting every element. However, inserting into the middle of an array is expensive because later elements must move. Linked structures trade index access for cheaper insertion at a known node. The choice between them depends on whether the workload is dominated by lookup or by modification."
+        },
+        {
+          "page": 2,
+          "text": "Binary search requires the input to be sorted before the search begins. On each iteration it compares the target with the middle element and discards the half that cannot contain the target. If the array is not sorted, discarding half can discard the answer. The precondition is therefore part of the algorithm, not an optional optimisation. A common mistake is to sort only once outside the loop when the array changes during the search."
+        },
+        {
+          "page": 3,
+          "text": "The midpoint is often written as mid = low + (high - low) // 2. In languages with fixed-width integers this form prevents overflow: adding low and high first can exceed the maximum representable value. Subtraction keeps the intermediate result within the range of the indices. The expression is mathematically equivalent to the average of low and high when no overflow occurs. Use the subtraction form whenever the index type may be large."
+        },
+        {
+          "page": 4,
+          "text": "After comparing arr[mid], the already checked index can be excluded. Set low = mid + 1 when the target is larger, or high = mid - 1 when it is smaller. Keeping low = mid risks an infinite loop when low equals mid because the interval may never shrink. The loop terminates when low is greater than high. Test the two-element case, where one update must make the interval empty."
+        }
+      ]
+    },
+    {
+      "id": "bio-photosynthesis",
+      "name": "bio_photosynthesis.pdf",
+      "subject": "Biology",
+      "pages": [
+        {
+          "page": 1,
+          "text": "Photosynthesis converts light energy into chemical energy. Chlorophyll inside chloroplasts absorbs red and blue wavelengths most strongly, which is why healthy leaves appear green. Accessory pigments broaden the range of captured light. The rate of photosynthesis increases with light intensity until other factors become limiting. Temperature and carbon dioxide concentration also influence the rate because they affect enzyme activity and substrate availability."
+        },
+        {
+          "page": 2,
+          "text": "The light-dependent reactions occur in the thylakoid membrane. Water is split, releasing oxygen as a by-product, and the electrons pass through an electron transport chain. This creates a proton gradient that drives ATP synthase. NADP+ is reduced to NADPH. The ATP and NADPH produced here are consumed later in the stroma. Oxygen is therefore a product of water splitting rather than a direct product of carbon dioxide fixation."
+        },
+        {
+          "page": 3,
+          "text": "The Calvin cycle takes place in the stroma and uses ATP and NADPH from the light reactions. RuBisCO fixes carbon dioxide into an organic intermediate that is later reduced to produce glucose. Because the cycle consumes energy carriers, it slows when the light reactions stop. Some plants use C4 or CAM pathways to reduce photorespiration in hot or dry environments. The overall equation is six carbon dioxide plus six water yielding glucose and six oxygen."
+        },
+        {
+          "page": 4,
+          "text": "Limiting factors determine the observed rate. At low light, intensity is limiting; at high light, carbon dioxide or temperature may become limiting. Enzymes denature above their optimum temperature, so the curve falls sharply after a peak. Measuring oxygen release or carbon dioxide uptake can estimate the rate. Comparing a plant in darkness with one in bright light demonstrates the light dependence directly."
+        }
+      ]
+    },
+    {
+      "id": "physics-motion",
+      "name": "physics_motion.pdf",
+      "subject": "Physics",
+      "pages": [
+        {
+          "page": 1,
+          "text": "Newton's second law states that net force equals mass times acceleration. Force and acceleration are vectors, so direction matters. A constant net force produces constant acceleration only when mass is constant. Free-body diagrams isolate one object and show every external force acting on it. Internal forces between parts of the same system cancel in the net force for that system."
+        },
+        {
+          "page": 2,
+          "text": "Friction opposes relative motion or the tendency to move. Static friction adjusts up to a maximum value, while kinetic friction is approximately constant. The normal force affects the friction limit, so pushing harder into a surface can increase resistance. On an incline, gravity has a component along the slope and a component perpendicular to it. Friction can do negative work and remove mechanical energy from the system."
+        },
+        {
+          "page": 3,
+          "text": "Projectile motion separates horizontal and vertical components. With negligible air resistance, horizontal velocity stays constant while vertical acceleration equals gravitational acceleration. The time of flight is determined by the vertical motion, not by the horizontal speed. Maximum height occurs when the vertical velocity becomes zero. The horizontal range depends on both flight time and horizontal velocity, so equal ranges can occur for complementary launch angles."
+        },
+        {
+          "page": 4,
+          "text": "Mechanical energy is conserved when only conservative forces do work. Kinetic energy plus potential energy remains constant, although energy moves between the two forms. Friction converts mechanical energy into thermal energy, so total energy is conserved but mechanical energy is not. Power is the rate of doing work. A machine that lifts the same mass more quickly requires more power even though the work is the same."
+        }
+      ]
+    },
+    {
+      "id": "math-derivatives",
+      "name": "math_derivatives.pdf",
+      "subject": "Mathematics",
+      "pages": [
+        {
+          "page": 1,
+          "text": "The derivative measures the instantaneous rate of change of a function. It is defined as the limit of a difference quotient as the input change approaches zero. Geometrically, it is the slope of the tangent line at a point. A function can fail to have a derivative at a corner, a cusp, a vertical tangent, or a discontinuity. The limit definition is the foundation for every shortcut rule."
+        },
+        {
+          "page": 2,
+          "text": "For a power function x raised to n, the derivative is n times x raised to n minus one. The rule works for positive, negative and fractional exponents where the expression is defined. Constants differentiate to zero, and a constant multiple can be pulled outside the derivative. Polynomials are differentiated term by term. Simplifying before differentiating often reduces algebra errors."
+        },
+        {
+          "page": 3,
+          "text": "The chain rule handles composition: differentiate the outer function, keep the inner function, then multiply by the derivative of the inner function. It answers questions about how a change in one quantity propagates through a dependent relationship. For example, if distance depends on time and cost depends on distance, the cost rate with respect to time is the product of the two rates. Forgetting the inner derivative is the most common chain-rule mistake."
+        },
+        {
+          "page": 4,
+          "text": "Optimisation uses derivatives to find critical points where the derivative is zero or undefined. A critical point is only a candidate; the second derivative or an interval sign test determines whether it is a maximum, minimum or neither. On a closed interval, endpoints must also be checked. The derivative test explains why a profit function can peak where marginal revenue equals marginal cost."
+        }
+      ]
+    },
+    {
+      "id": "history-industrial",
+      "name": "history_industrial_revolution.pdf",
+      "subject": "History",
+      "pages": [
+        {
+          "page": 1,
+          "text": "The Industrial Revolution began in Britain during the eighteenth century. Coal, iron and access to overseas markets supported mechanised production. Agricultural improvements released labour and increased food supply. Capital from trade financed factories and infrastructure. Britain's legal and transport systems also lowered the cost of moving goods and organising production, though the benefits were distributed very unevenly."
+        },
+        {
+          "page": 2,
+          "text": "Steam power freed factories from locations that depended on running water. Early engines were inefficient and mainly pumped water from mines, but later engines powered textiles, transport and machinery. Railways reduced travel time and expanded markets. Mechanisation increased output per worker while changing the nature of work. Skilled artisans sometimes resisted because machines threatened their livelihoods and autonomy."
+        },
+        {
+          "page": 3,
+          "text": "Urbanisation accelerated as workers moved toward factories. Cities often grew faster than housing, sanitation and water systems, producing overcrowding and disease. Child labour and long working hours were common. Wages and living standards are debated because averages hide differences between groups and regions. The nutritional and health costs of early industrial cities were severe even where national output rose."
+        },
+        {
+          "page": 4,
+          "text": "Labour movements, reformers and legislation gradually limited some abuses. Factory acts regulated hours and child employment, while unions sought bargaining power. Public health reforms followed evidence of preventable disease. Industrialisation also contributed to imperial competition, pollution and new social classes. Historians disagree about the relative importance of culture, resources, institutions and demand in explaining where industrialisation first accelerated."
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "cs-midpoint-overflow",
+      "document_id": "cs-binary-search",
+      "question": "Why is the midpoint written as low + (high - low) // 2 instead of (low + high) // 2?",
+      "expected_pages": [3],
+      "expected_concepts": ["integer overflow", "midpoint"],
+      "expected_quote": "adding low and high first can exceed the maximum representable value"
+    },
+    {
+      "id": "cs-loop-shrink",
+      "document_id": "cs-binary-search",
+      "question": "What happens if the loop keeps low = mid instead of low = mid + 1?",
+      "expected_pages": [4],
+      "expected_concepts": ["infinite loop", "interval"],
+      "expected_quote": "risks an infinite loop when low equals mid"
+    },
+    {
+      "id": "cs-precondition",
+      "document_id": "cs-binary-search",
+      "question": "Why must the array be sorted before binary search?",
+      "expected_pages": [2],
+      "expected_concepts": ["precondition", "sorted"],
+      "expected_quote": "Binary search requires the input to be sorted before the search begins"
+    },
+    {
+      "id": "cs-unsupported",
+      "document_id": "cs-binary-search",
+      "question": "What is the capital of France?",
+      "unsupported": true,
+      "expected_pages": []
+    },
+    {
+      "id": "bio-chlorophyll",
+      "document_id": "bio-photosynthesis",
+      "question": "Why do chlorophyll-containing leaves appear green?",
+      "expected_pages": [1],
+      "expected_concepts": ["chlorophyll", "wavelength"],
+      "expected_quote": "Chlorophyll inside chloroplasts absorbs red and blue wavelengths most strongly"
+    },
+    {
+      "id": "bio-oxygen-source",
+      "document_id": "bio-photosynthesis",
+      "question": "Where does the oxygen released during photosynthesis come from?",
+      "expected_pages": [2],
+      "expected_concepts": ["water splitting", "oxygen"],
+      "expected_quote": "Oxygen is therefore a product of water splitting"
+    },
+    {
+      "id": "bio-calvin",
+      "document_id": "bio-photosynthesis",
+      "question": "Why does the Calvin cycle slow down when light is removed?",
+      "expected_pages": [3],
+      "expected_concepts": ["ATP", "NADPH", "Calvin cycle"],
+      "expected_quote": "Because the cycle consumes energy carriers, it slows when the light reactions stop"
+    },
+    {
+      "id": "bio-unsupported",
+      "document_id": "bio-photosynthesis",
+      "question": "Which galaxy contains the oldest known star?",
+      "unsupported": true,
+      "expected_pages": []
+    },
+    {
+      "id": "phys-projectile-time",
+      "document_id": "physics-motion",
+      "question": "Why does horizontal speed not determine the time of flight for a projectile?",
+      "expected_pages": [3],
+      "expected_concepts": ["projectile", "vertical motion"],
+      "expected_quote": "The time of flight is determined by the vertical motion"
+    },
+    {
+      "id": "phys-friction-energy",
+      "document_id": "physics-motion",
+      "question": "Why is mechanical energy not conserved when friction acts?",
+      "expected_pages": [4],
+      "expected_concepts": ["friction", "mechanical energy"],
+      "expected_quote": "Friction converts mechanical energy into thermal energy"
+    },
+    {
+      "id": "phys-newton",
+      "document_id": "physics-motion",
+      "question": "Why is direction important in Newton's second law?",
+      "expected_pages": [1],
+      "expected_concepts": ["vector", "force", "acceleration"],
+      "expected_quote": "Force and acceleration are vectors, so direction matters"
+    },
+    {
+      "id": "phys-unsupported",
+      "document_id": "physics-motion",
+      "question": "What was the main cause of the French Revolution?",
+      "unsupported": true,
+      "expected_pages": []
+    },
+    {
+      "id": "math-chain-rule",
+      "document_id": "math-derivatives",
+      "question": "Why must the chain rule multiply by the derivative of the inner function?",
+      "expected_pages": [3],
+      "expected_concepts": ["chain rule", "composition"],
+      "expected_quote": "then multiply by the derivative of the inner function"
+    },
+    {
+      "id": "math-optimization",
+      "document_id": "math-derivatives",
+      "question": "Why is a zero derivative only a candidate for an optimum?",
+      "expected_pages": [4],
+      "expected_concepts": ["critical point", "second derivative"],
+      "expected_quote": "A critical point is only a candidate"
+    },
+    {
+      "id": "math-power-rule",
+      "document_id": "math-derivatives",
+      "question": "What is the derivative rule for x raised to n and when does it apply?",
+      "expected_pages": [2],
+      "expected_concepts": ["power rule", "exponents"],
+      "expected_quote": "For a power function x raised to n, the derivative is n times x raised to n minus one"
+    },
+    {
+      "id": "math-unsupported",
+      "document_id": "math-derivatives",
+      "question": "Who painted the ceiling of the Sistine Chapel?",
+      "unsupported": true,
+      "expected_pages": []
+    },
+    {
+      "id": "hist-steam",
+      "document_id": "history-industrial",
+      "question": "How did steam power change where factories could be built?",
+      "expected_pages": [2],
+      "expected_concepts": ["steam power", "location"],
+      "expected_quote": "Steam power freed factories from locations that depended on running water"
+    },
+    {
+      "id": "hist-urbanisation",
+      "document_id": "history-industrial",
+      "question": "Why did urbanisation create public health problems?",
+      "expected_pages": [3],
+      "expected_concepts": ["urbanisation", "sanitation"],
+      "expected_quote": "Cities often grew faster than housing, sanitation and water systems"
+    },
+    {
+      "id": "hist-labour",
+      "document_id": "history-industrial",
+      "question": "How did labour movements and legislation respond to industrial working conditions?",
+      "expected_pages": [4],
+      "expected_concepts": ["labour movements", "factory acts"],
+      "expected_quote": "Factory acts regulated hours and child employment"
+    },
+    {
+      "id": "hist-unsupported",
+      "document_id": "history-industrial",
+      "question": "How does the Calvin cycle fix carbon dioxide?",
+      "unsupported": true,
+      "expected_pages": []
+    }
+  ]
+}

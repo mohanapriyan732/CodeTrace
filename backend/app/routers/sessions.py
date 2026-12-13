@@ -1,10 +1,7 @@
-from pathlib import Path
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from app.config import get_settings
 from app.db import Database
-from app.deps import get_db
+from app.deps import get_db, get_storage_service
 from app.schemas import (
     CodeSubmitResponse,
     DashboardOverviewResponse,
@@ -16,6 +13,7 @@ from app.schemas import (
     SessionResponse,
 )
 from app.services.security import get_owner_id
+from app.services.storage_service import StorageError, delete_object_with_retry
 
 router = APIRouter(prefix="/api", tags=["sessions"])
 
@@ -149,26 +147,37 @@ def delete_session(
     session_id: str,
     request: Request,
     db: Database = Depends(get_db),
+    storage=Depends(get_storage_service),
 ):
     owner_id = get_owner_id(request)
     session = db.get_session(session_id, owner_id=owner_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found.")
 
-    documents = db.list_documents(session_id)
+    documents = [db.get_document(session_id, document["id"]) for document in db.list_documents(session_id)]
+    documents = [document for document in documents if document]
+    for document in documents:
+        try:
+            delete_object_with_retry(storage, document.get("storage_key") or "")
+        except StorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     if not db.delete_session(session_id):
         raise HTTPException(status_code=404, detail="Session not found.")
 
-    settings = get_settings()
-    for document in documents:
-        for suffix in (".pdf", ".txt", ".md"):
-            path = Path(settings.upload_dir) / f"{document['id']}{suffix}"
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                # The session and its derived records are already gone; do not fail the request
-                # on a stale file lock, but never leave a path that could be served later.
-                pass
+    # Backward compatibility for pre-Supabase local uploads without storage keys.
+    if getattr(storage, "backend", "") == "local":
+        from pathlib import Path
+
+        from app.config import get_settings
+
+        settings = get_settings()
+        for document in documents:
+            if document.get("storage_key"):
+                continue
+            for suffix in (".pdf", ".txt", ".md"):
+                Path(settings.upload_dir, f"{document['id']}{suffix}").unlink(missing_ok=True)
+
     return DeleteResourceResponse(deleted=True, id=session_id)
 
 

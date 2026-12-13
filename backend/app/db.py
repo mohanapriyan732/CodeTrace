@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import numpy as np
 
 from app.config import get_settings
+from app.db_backend import PostgresBackend, SqliteBackend
 from app.schemas import (
     AttemptHistoryItem,
     CodeSubmitResponse,
@@ -40,12 +41,39 @@ REVIEW_INTERVAL_DAYS = {1: 1, 2: 3, 3: 7}
 
 
 class Database:
-    def __init__(self, db_path: str | None = None) -> None:
-        self.db_path = db_path or get_settings().database_path
+    def __init__(self, db_path: str | None = None, database_url: str | None = None) -> None:
+        settings = get_settings()
+        # An explicit db_path always means SQLite (tests/local development).
+        if db_path:
+            self.database_url = ""
+            self.db_path = db_path
+        else:
+            self.database_url = (database_url if database_url is not None else settings.database_url).strip()
+            self.db_path = settings.database_path
+        self.is_postgres = bool(self.database_url)
+        self._backend = (
+            PostgresBackend(
+                self.database_url,
+                max_pool_size=settings.database_pool_size,
+                timeout_seconds=settings.database_timeout_seconds,
+            )
+            if self.is_postgres
+            else SqliteBackend(self.db_path)
+        )
         self.init_schema()
 
     @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
+    def connect(self) -> Iterator[object]:
+        if self.is_postgres:
+            with self._backend.connection() as conn:
+                try:
+                    yield conn
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+            return
+
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
@@ -59,6 +87,16 @@ class Database:
             raise
         finally:
             conn.close()
+
+    def health(self) -> bool:
+        if self.is_postgres:
+            return self._backend.health()
+        try:
+            with self.connect() as conn:
+                conn.execute("SELECT 1").fetchone()
+            return True
+        except sqlite3.Error:
+            return False
 
     def init_schema(self) -> None:
         with self.connect() as conn:
@@ -88,6 +126,9 @@ class Database:
                     chunk_count INTEGER NOT NULL,
                     embedding_provider TEXT NOT NULL,
                     source_type TEXT NOT NULL DEFAULT 'pdf',
+                    storage_key TEXT,
+                    content_type TEXT,
+                    size_bytes INTEGER,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
                 );
@@ -294,6 +335,13 @@ class Database:
             document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
             if "source_type" not in document_columns:
                 conn.execute("ALTER TABLE documents ADD COLUMN source_type TEXT NOT NULL DEFAULT 'pdf'")
+            for col, ddl in {
+                "storage_key": "ALTER TABLE documents ADD COLUMN storage_key TEXT",
+                "content_type": "ALTER TABLE documents ADD COLUMN content_type TEXT",
+                "size_bytes": "ALTER TABLE documents ADD COLUMN size_bytes INTEGER",
+            }.items():
+                if col not in document_columns:
+                    conn.execute(ddl)
 
             mastery_columns = {row["name"] for row in conn.execute("PRAGMA table_info(concept_mastery)").fetchall()}
             for col, ddl in {
@@ -428,15 +476,33 @@ class Database:
         embeddings: np.ndarray,
         embedding_provider: str,
         source_type: str = "pdf",
+        storage_key: str | None = None,
+        content_type: str | None = None,
+        size_bytes: int | None = None,
     ) -> None:
         now = _utc_now()
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO documents (id, session_id, filename, page_count, chunk_count, embedding_provider, source_type, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (
+                    id, session_id, filename, page_count, chunk_count, embedding_provider,
+                    source_type, storage_key, content_type, size_bytes, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (document_id, session_id, filename, page_count, len(chunks), embedding_provider, source_type, now),
+                (
+                    document_id,
+                    session_id,
+                    filename,
+                    page_count,
+                    len(chunks),
+                    embedding_provider,
+                    source_type,
+                    storage_key,
+                    content_type,
+                    size_bytes,
+                    now,
+                ),
             )
             for chunk, vec in zip(chunks, embeddings):
                 conn.execute(
@@ -458,6 +524,48 @@ class Database:
                         json.dumps(vec.tolist()),
                     ),
                 )
+
+    def replace_document_chunks(
+        self,
+        document_id: str,
+        chunks: list[DocumentChunk],
+        embeddings: np.ndarray,
+        embedding_provider: str,
+    ) -> int:
+        """Rebuild chunks/embeddings for one document after a storage recovery."""
+        with self.connect() as conn:
+            document = conn.execute(
+                "SELECT session_id FROM documents WHERE id = ?", (document_id,)
+            ).fetchone()
+            if not document:
+                raise ValueError("Document not found for chunk rebuild.")
+            session_id = document["session_id"]
+            conn.execute("DELETE FROM document_chunks WHERE document_id = ?", (document_id,))
+            for chunk, vec in zip(chunks, embeddings):
+                conn.execute(
+                    """
+                    INSERT INTO document_chunks (
+                        chunk_id, document_id, session_id, document_name, page_number,
+                        chunk_index, text, char_count, embedding_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        chunk.chunk_id,
+                        chunk.document_id,
+                        session_id,
+                        chunk.document_name,
+                        chunk.page_number,
+                        chunk.chunk_index,
+                        chunk.text,
+                        chunk.char_count,
+                        json.dumps(vec.tolist()),
+                    ),
+                )
+            conn.execute(
+                "UPDATE documents SET chunk_count = ?, embedding_provider = ? WHERE id = ?",
+                (len(chunks), embedding_provider, document_id),
+            )
+        return len(chunks)
 
     def list_documents(self, session_id: str) -> list[dict]:
         with self.connect() as conn:
@@ -923,7 +1031,7 @@ class Database:
 
     def _apply_mastery(
         self,
-        conn: sqlite3.Connection,
+        conn,
         session_id: str,
         concept_tag: str,
         status: EvaluationStatus,

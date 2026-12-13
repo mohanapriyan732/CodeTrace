@@ -269,6 +269,11 @@ class AIProviderManager:
                 f"All configured AI providers are temporarily unavailable ({detail}). Please retry shortly.",
                 status_code=503,
             )
+        if any(self._is_configured(name) for name in self.provider_order):
+            raise GeminiServiceError(
+                "All configured AI providers are temporarily cooling down after recent failures. Please retry shortly.",
+                status_code=503,
+            )
         raise GeminiServiceError(
             "No AI provider is configured.",
             status_code=503,

@@ -1,4 +1,4 @@
-import { Award, BookOpen, CheckCircle2, FileWarning, History, Upload } from 'lucide-react'
+import { Award, BookOpen, CheckCircle2, FileWarning, History, RotateCcw, Upload } from 'lucide-react'
 
 function CitationCard({ title, citation }) {
   if (!citation) return null
@@ -45,6 +45,7 @@ export default function EvidenceMasteryPane({
   attempts,
   onUploadPdf,
   uploadingPdf,
+  onPracticeConcept,
 }) {
   const activeCitation = evaluation?.citation || currentQuestion?.citation
   const safeDocs = Array.isArray(documents) ? documents : []
@@ -126,8 +127,19 @@ export default function EvidenceMasteryPane({
                       style={{ width: `${m.mastery_score}%` }}
                     />
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    Attempts: {m.attempts_count} · Last: {m.last_status || 'N/A'}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-400">
+                    <span>
+                      Attempts: {m.attempts_count} · Last: {m.last_status || 'N/A'}
+                    </span>
+                    {m.mastery_score < 70 && onPracticeConcept ? (
+                      <button
+                        type="button"
+                        onClick={() => onPracticeConcept(m.concept_tag)}
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300 transition hover:bg-amber-500/20"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Practise
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               )

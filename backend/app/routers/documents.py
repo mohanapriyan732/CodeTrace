@@ -1,10 +1,8 @@
-from pathlib import Path
-
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 from app.config import get_settings
 from app.db import Database
-from app.deps import get_db, get_rag_service, get_topic_service
+from app.deps import get_db, get_rag_service, get_storage_service, get_topic_service
 from app.schemas import (
     DeleteResourceResponse,
     DetectedMetadata,
@@ -14,6 +12,7 @@ from app.schemas import (
 from app.services.language_detector import detect_pdf_languages, evaluate_language_mismatch
 from app.services.rag_service import RAGService
 from app.services.security import enforce_rate_limit, get_owner_id, validate_pdf_upload
+from app.services.storage_service import StorageError, delete_object_with_retry, material_storage_key
 from app.services.topic_service import TopicExtractionService
 
 router = APIRouter(prefix="/api/sessions", tags=["documents"])
@@ -31,6 +30,9 @@ def _store_material(
     embeddings,
     provider: str,
     source_type: str,
+    storage_key: str,
+    content_type: str,
+    size_bytes: int,
 ) -> tuple[DocumentUploadResponse, object | None]:
     db.save_document_and_chunks(
         document_id=doc_id,
@@ -41,6 +43,9 @@ def _store_material(
         embeddings=embeddings,
         embedding_provider=provider,
         source_type=source_type,
+        storage_key=storage_key,
+        content_type=content_type,
+        size_bytes=size_bytes,
     )
 
     full_text = "\n".join(p.text for p in pages[:30])[:20000]
@@ -129,8 +134,10 @@ async def upload_document(
     db: Database = Depends(get_db),
     rag: RAGService = Depends(get_rag_service),
     topics_service: TopicExtractionService = Depends(get_topic_service),
+    storage=Depends(get_storage_service),
 ):
-    session = db.get_session(session_id, owner_id=get_owner_id(request))
+    owner_id = get_owner_id(request)
+    session = db.get_session(session_id, owner_id=owner_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found.")
 
@@ -144,22 +151,34 @@ async def upload_document(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    settings.ensure_dirs()
-    upload_path = Path(settings.upload_dir) / f"{doc_id}.pdf"
-    upload_path.write_bytes(content)
+    storage_key = material_storage_key(owner_id, doc_id, filename)
+    try:
+        storage.put(storage_key, content, content_type="application/pdf")
+    except StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    response, _ = _store_material(
-        db=db,
-        topics_service=topics_service,
-        session=session,
-        doc_id=doc_id,
-        filename=filename,
-        pages=pages,
-        chunks=chunks,
-        embeddings=embeddings,
-        provider=provider,
-        source_type="pdf",
-    )
+    try:
+        response, _ = _store_material(
+            db=db,
+            topics_service=topics_service,
+            session=session,
+            doc_id=doc_id,
+            filename=filename,
+            pages=pages,
+            chunks=chunks,
+            embeddings=embeddings,
+            provider=provider,
+            source_type="pdf",
+            storage_key=storage_key,
+            content_type="application/pdf",
+            size_bytes=len(content),
+        )
+    except Exception:
+        try:
+            storage.delete(storage_key)
+        except StorageError:
+            pass
+        raise
     return response
 
 
@@ -176,8 +195,10 @@ def ingest_text_material(
     db: Database = Depends(get_db),
     rag: RAGService = Depends(get_rag_service),
     topics_service: TopicExtractionService = Depends(get_topic_service),
+    storage=Depends(get_storage_service),
 ):
-    session = db.get_session(session_id, owner_id=get_owner_id(request))
+    owner_id = get_owner_id(request)
+    session = db.get_session(session_id, owner_id=owner_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found.")
 
@@ -187,18 +208,36 @@ def ingest_text_material(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    response, _ = _store_material(
-        db=db,
-        topics_service=topics_service,
-        session=session,
-        doc_id=doc_id,
-        filename=filename,
-        pages=pages,
-        chunks=chunks,
-        embeddings=embeddings,
-        provider=provider,
-        source_type="text",
-    )
+    encoded = payload.text.encode("utf-8")
+    object_name = filename if filename.lower().endswith((".txt", ".md")) else f"{filename}.txt"
+    storage_key = material_storage_key(owner_id, doc_id, object_name)
+    try:
+        storage.put(storage_key, encoded, content_type="text/plain; charset=utf-8")
+    except StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    try:
+        response, _ = _store_material(
+            db=db,
+            topics_service=topics_service,
+            session=session,
+            doc_id=doc_id,
+            filename=filename,
+            pages=pages,
+            chunks=chunks,
+            embeddings=embeddings,
+            provider=provider,
+            source_type="text",
+            storage_key=storage_key,
+            content_type="text/plain; charset=utf-8",
+            size_bytes=len(encoded),
+        )
+    except Exception:
+        try:
+            storage.delete(storage_key)
+        except StorageError:
+            pass
+        raise
     return response
 
 
@@ -216,6 +255,7 @@ def delete_document(
     document_id: str,
     request: Request,
     db: Database = Depends(get_db),
+    storage=Depends(get_storage_service),
 ):
     session = db.get_session(session_id, owner_id=get_owner_id(request))
     if not session:
@@ -224,18 +264,26 @@ def delete_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found in this session.")
 
+    # Remove the stored object before the database record. If deletion fails,
+    # the material record stays valid instead of pointing at missing bytes.
+    try:
+        delete_object_with_retry(storage, document.get("storage_key") or "")
+    except StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     deleted = db.delete_document(session_id, document_id)
     if not deleted:
-        raise HTTPException(status_code=404, detail="Document not found in this session.")
+        raise HTTPException(
+            status_code=500,
+            detail="Stored material was removed but the database record could not be deleted. Contact support.",
+        )
 
-    settings = get_settings()
-    for suffix in (".pdf", ".txt", ".md"):
-        path = Path(settings.upload_dir) / f"{document_id}{suffix}"
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:
-            raise HTTPException(
-                status_code=500,
-                detail="Document records were deleted but the stored file could not be removed. Check server storage permissions.",
-            ) from exc
+    # Backward compatibility for pre-Supabase local uploads that had no storage key.
+    if not document.get("storage_key") and getattr(storage, "backend", "") == "local":
+        from pathlib import Path
+
+        settings = get_settings()
+        for suffix in (".pdf", ".txt", ".md"):
+            Path(settings.upload_dir, f"{document_id}{suffix}").unlink(missing_ok=True)
+
     return DeleteResourceResponse(deleted=True, id=document_id)

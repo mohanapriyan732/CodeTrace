@@ -1,20 +1,28 @@
+import json
+import logging
 import os
-import sqlite3
+import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.deps import get_ai_provider_manager, get_db
+from app.deps import get_ai_provider_manager, get_db, get_storage_service
 from app.routers import code, documents, replay, reviews, sessions, study, viva
+
+request_logger = logging.getLogger("noevanta.requests")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
     settings.ensure_dirs()
-    get_db()
+    try:
+        get_db()
+    except Exception:  # noqa: BLE001 - a temporary database outage must not kill the process
+        request_logger.exception("Database unavailable during startup; the API will retry on demand.")
     yield
 
 
@@ -52,6 +60,40 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
+    async def request_context(request, call_next):
+        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            request_logger.exception(
+                json.dumps(
+                    {
+                        "event": "request_failed",
+                        "request_id": request_id,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    }
+                )
+            )
+            raise
+        response.headers["X-Request-ID"] = request_id
+        request_logger.info(
+            json.dumps(
+                {
+                    "event": "request",
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                }
+            )
+        )
+        return response
+
+    @app.middleware("http")
     async def add_security_headers(request, call_next):
         response = await call_next(request)
         # Do not override Vercel/frontend headers; these apply to backend API responses only.
@@ -75,13 +117,15 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health_check():
-        db_ready = False
         try:
-            with get_db().connect() as conn:
-                conn.execute("SELECT 1").fetchone()
-            db_ready = True
-        except sqlite3.Error:
+            database = get_db()
+            db_ready = database.health()
+        except Exception:  # noqa: BLE001 - health must never crash the process
             db_ready = False
+        try:
+            storage_ready = get_storage_service().health()
+        except Exception:  # noqa: BLE001 - health must never crash the process
+            storage_ready = False
         provider_status = get_ai_provider_manager().get_status()
         return {
             "status": "ok",
@@ -89,6 +133,9 @@ def create_app() -> FastAPI:
             "gemini_configured": bool(settings.gemini_api_key.strip()),
             "ai_providers": provider_status,
             "database_ready": db_ready,
+            "database_backend": "postgresql" if settings.database_url.strip() else "sqlite",
+            "storage_ready": storage_ready,
+            "storage_backend": settings.storage_backend,
             "environment": settings.environment,
         }
 

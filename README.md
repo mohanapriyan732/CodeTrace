@@ -4,6 +4,8 @@
 
 Live application: **https://codetrace-frontend-one.vercel.app**
 
+Demo video: _not recorded yet_ (see [`docs/demo/DEMO_CHECKLIST.md`](docs/demo/DEMO_CHECKLIST.md) for the recording plan).
+
 Noevanta is an AI-for-Learning platform that turns a learner's own study material into evidence-backed practice. Upload a PDF or paste text in any subject, review the extracted topic map, answer Socratic questions, and see exactly which reasoning is correct, missing or wrong. The original programming viva remains available for code understanding, line-specific questioning and Execution Replay.
 
 The central rule is simple: **if Noevanta presents something as supported by your material, the server has verified the quote and page against the stored source.**
@@ -150,7 +152,7 @@ flowchart TD
     E1 --> E2["Socratic evaluator"]
     E2 --> E3["Weak-concept prioritisation"]
 
-    D8 --> G["SQLite"]
+    D8 --> G["SQLite (local) or PostgreSQL (production)"]
     E3 --> G
     F --> G
 
@@ -183,8 +185,9 @@ flowchart TD
 | Retrieval | NumPy cosine similarity + content-token coverage (no external vector database) |
 | Document processing | PyMuPDF for page-preserving PDF extraction |
 | Validation | Pydantic v2 |
-| Database | SQLite (WAL mode, foreign keys) |
-| Deployment | Vercel (frontend) + Render (backend) |
+| Database | SQLite for local development/tests; PostgreSQL (Supabase) for production persistence |
+| Material storage | Local uploads in development; private Supabase Storage bucket in production |
+| Deployment | Vercel (frontend) + Render free web service (backend) |
 
 ---
 
@@ -301,16 +304,23 @@ Verified in the current repository:
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (unit + API integration) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q` | **45 passed** |
-| Frontend (routing, brand, API client) | `cd frontend; npm test` | **14 passed** |
-| Production build | `cd frontend; npm run build` | **passed** (1,597 modules) |
-| Browser E2E (real AI) | `cd frontend; npx playwright test` | **3 passed** (viva, theme/responsive branding, Study Mode/refusal) |
+| Backend (unit + API integration) | `cd backend; .\.venv\Scripts\python.exe -m pytest -q` | **61 passed** |
+| Frontend (routing, brand, speech, API client) | `cd frontend; npm test` | **25 passed** |
+| Production build | `cd frontend; npm run build` | **passed** |
+| Browser E2E (real AI) | `cd frontend; npx playwright test` | **6 tests: 5 passed, 1 flaky (passed on retry)** |
+| Retrieval benchmark | `cd backend; .\.venv\Scripts\python.exe benchmarks\retrieval_benchmark.py` | **Recall@3 1.00 · MRR 0.97 · quote verification 1.00 · refusal 1.00** |
 
 The browser specs intentionally use the real AI and retrieval pipeline. During a free-tier provider outage the UI shows an honest provider error instead of fabricating output, and a spec may need a retry; this is an external-service limitation, not a mocked-away workflow.
 
 The backend suite covers PDF page preservation, citation validation and fabricated-citation rejection, claim-level citation verification, material-only study flow, grounded question rejection, keyword-stuffing and off-topic guards, selective second-pass evaluation, honest refusal, text ingestion, deletion and ownership isolation, spaced-repetition scheduling, repair recording, receipt generation, provider fallback, prompt injection, Tamil output, rate limiting, CORS and health checks.
 
 CI runs backend tests, frontend tests and the production build on every push/PR (`.github/workflows/ci.yml`).
+
+### Retrieval benchmark
+
+`backend/benchmarks/retrieval_benchmark.py` runs 20 questions across five subjects (Computer Science, Biology, Physics, Mathematics and History) using the deterministic local embedding path. It measures Recall@K, MRR, top-1 page accuracy, exact-quote verification and unsupported-question refusal. The measured report and its limitations are in [`docs/evaluation/RETRIEVAL_BENCHMARK.md`](docs/evaluation/RETRIEVAL_BENCHMARK.md).
+
+The answer-evaluation calibration set (`backend/benchmarks/evaluation_calibration.py`) completed 9 of 10 gold cases with 9/9 label agreement and no false MASTERED results; the tenth hit a provider error. This is a small author-labelled set, not proof of general grading accuracy. See [`docs/evaluation/EVALUATION_CALIBRATION.md`](docs/evaluation/EVALUATION_CALIBRATION.md).
 
 ### Real-AI verification (unfamiliar material)
 
@@ -327,21 +337,36 @@ A 12-page biology PDF was uploaded through the live local API with the configure
 ## Deployment
 
 - **Frontend:** Vercel (`frontend/vercel.json` adds SPA rewrites and security headers).
-- **Backend:** Render (`render.yaml`).
+- **Backend:** Render free web service (`render.yaml`).
+- **Persistence:** Supabase PostgreSQL + private Supabase Storage.
 
-Set `VITE_API_BASE_URL` to the Render API URL and `ALLOWED_ORIGINS` to the Vercel origin. Configure provider keys only in Render.
+Set `VITE_API_BASE_URL` to the Render API URL and `ALLOWED_ORIGINS` to the Vercel origin. Configure provider keys and Supabase credentials only in Render.
 
-**Persistence note:** the free Render tier uses an ephemeral filesystem. SQLite data and uploads (`./data/...`) can disappear on restart or redeploy. For a durable deployment, attach a persistent disk and point `DATABASE_PATH` and `UPLOAD_DIR` at it, or migrate to a managed database. This repository intentionally does not perform that migration without deployment-plan confirmation.
+Required Render variables:
+
+```env
+DATABASE_URL=postgresql://...
+SUPABASE_URL=https://PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=server-side-only
+SUPABASE_STORAGE_BUCKET=noevanta-materials
+```
+
+SQLite and local uploads remain the default for local development when those variables are absent. Production durability requires the Supabase project to be configured and the existing data migrated; see:
+
+- [`docs/deployment/PERSISTENCE.md`](docs/deployment/PERSISTENCE.md)
+- [`docs/deployment/SUPABASE_SETUP.md`](docs/deployment/SUPABASE_SETUP.md)
+- [`docs/deployment/DATA_MIGRATION.md`](docs/deployment/DATA_MIGRATION.md)
 
 ---
 
 ## Known Limitations
 
 - No account system; identity is an HttpOnly owner cookie, so clearing cookies loses access to prior sessions.
-- Render free-tier storage is ephemeral unless a persistent disk is configured.
-- The interface chrome is English; Tamil applies to AI-generated learning content.
+- Durable production storage requires Supabase PostgreSQL + private Storage to be configured. Without it, the app falls back to local SQLite/uploads, which are ephemeral on Render.
+- Original PDFs are stored in Supabase Storage; legacy documents uploaded before the migration may need re-uploading.
+- Global UI localization is incomplete: Tamil is supported for AI-generated learning content, the spaced-repetition section and speech recognition, but much of the interface chrome remains English.
 - Scanned/image-only PDFs require OCR, which is not included.
-- Retrieval is local hashed-embedding + lexical scoring, not a dedicated vector database.
+- Retrieval is local hashed-embedding + lexical scoring, not a dedicated vector database. The bundled benchmark is small and synthetic, so it is a regression signal rather than proof of accuracy on arbitrary 20-page PDFs.
 - AI evaluation is probabilistic; the deterministic guards and second pass reduce but do not eliminate misgrading.
 
 ---
