@@ -217,9 +217,19 @@ class CodeSubmitResponse(BaseModel):
     language_mismatch: LanguageMismatch | None = None
 
 
+class ReviewOutcome(BaseModel):
+    action: Literal["advanced", "mastered", "reset", "unchanged"]
+    review_id: str
+    stage: int | None = None
+    status: str = "active"
+    next_review_at: datetime | None = None
+    interval_days: int | None = None
+
+
 class VivaGenerateRequest(BaseModel):
     focus_concept: str | None = Field(default=None, max_length=100)
     language: Language | None = None
+    review_id: str | None = Field(default=None, max_length=40)
 
 
 class VivaQuestionResponse(BaseModel):
@@ -234,6 +244,7 @@ class VivaQuestionResponse(BaseModel):
     citation: VerifiedCitation
     language: Language
     prioritized_weak_concept: str | None = None
+    review_id: str | None = None
     created_at: datetime
 
 
@@ -257,6 +268,7 @@ class AnswerEvaluateResponse(BaseModel):
     socratic_hint: str | None = None
     misconception_summary: str | None = None
     evidence: EvidenceAssessment | None = None
+    review_outcome: ReviewOutcome | None = None
     created_at: datetime
 
 
@@ -463,6 +475,40 @@ class StudyTopicsResponse(BaseModel):
     note: str | None = None
 
 
+class ReviewRecordResponse(BaseModel):
+    id: str
+    session_id: str
+    session_subject: str = ""
+    session_assignment: str = ""
+    concept_tag: str
+    topic_id: str | None = None
+    topic_title: str
+    material_id: str = ""
+    material_title: str = ""
+    material_available: bool = True
+    stage: int = Field(..., ge=1, le=3)
+    status: str = "active"
+    origin: str = "study"
+    next_review_at: datetime | None = None
+    last_score: int | None = None
+    last_status: str | None = None
+    last_reviewed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    due: bool = False
+    interval_days: int = 1
+
+
+class ReviewQueueResponse(BaseModel):
+    due: list[ReviewRecordResponse] = Field(default_factory=list)
+    upcoming: list[ReviewRecordResponse] = Field(default_factory=list)
+    active_count: int = 0
+    due_count: int = 0
+    mastered_count: int = 0
+    server_now: datetime
+    demo_tools_enabled: bool = False
+
+
 class StudyGenerateRequest(BaseModel):
     topic_id: str | None = None
     concept: str | None = Field(default=None, max_length=100)
@@ -470,6 +516,7 @@ class StudyGenerateRequest(BaseModel):
     difficulty: Difficulty | None = None
     language: Language | None = None
     focus_weak: bool = False
+    review_id: str | None = Field(default=None, max_length=40)
 
 
 class StudyQuestionResponse(BaseModel):
@@ -486,6 +533,7 @@ class StudyQuestionResponse(BaseModel):
     difficulty_reason: str = ""
     generation_source: str = "ai"
     parent_attempt_id: str | None = None
+    review_id: str | None = None
     created_at: datetime
 
 
@@ -538,6 +586,7 @@ class StudyEvaluateResponse(BaseModel):
     evidence: EvidenceAssessment | None = None
     repair_question: StudyQuestionResponse | None = None
     repaired: bool = False
+    review_outcome: ReviewOutcome | None = None
     created_at: datetime
 
 
@@ -563,6 +612,11 @@ class ReviewItemResponse(BaseModel):
     next_review_at: datetime | None = None
     review_interval_days: int = 1
     due: bool = False
+    review_id: str | None = None
+    topic_title: str | None = None
+    material_title: str | None = None
+    stage: int = 1
+    status: str = "active"
 
 
 class ReceiptConcept(BaseModel):

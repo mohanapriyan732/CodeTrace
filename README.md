@@ -109,7 +109,12 @@ A print-friendly summary built only from recorded attempts: concepts practised, 
 
 Learners choose the question and feedback language per session. Questions, feedback, hints and receipt recommendations are generated in English or Tamil; technical terms stay in English where translation would reduce clarity. The interface chrome is currently English.
 
-### 10. Security and Privacy
+### 10. Spoken Answers and Spaced Repetition
+
+- **Spoken answers:** a small microphone inside the Study Mode and Programming Viva answer fields uses the browser's native Web Speech API (`en-US` / `ta-IN`). Transcripts are appended to the editable answer and never submitted automatically. Audio is not sent to or stored by the backend. Browser support varies; unsupported browsers keep the field fully usable for typing.
+- **Spaced repetition:** weak concepts (mastery below 70 or a misconception) are enrolled automatically. Reviews progress **1 day → 3 days → 7 days → mastered**; a failed review resets to Stage 1. The Dashboard shows due and upcoming reviews, stage indicators, countdowns, and a Review Now action that opens a targeted question in the matching Study or Programming Viva flow. The demo fast-forward control is available only outside production unless `ENABLE_REVIEW_DEMO_TOOLS=true`.
+
+### 11. Security and Privacy
 
 - HttpOnly, SameSite owner cookie (Secure + SameSite=None under HTTPS), 7-day expiry.
 - Explicit-origin credentialed CORS; wildcard origins are rejected.

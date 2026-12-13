@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.deps import get_ai_provider_manager, get_db
-from app.routers import code, documents, replay, sessions, study, viva
+from app.routers import code, documents, replay, reviews, sessions, study, viva
 
 
 @asynccontextmanager
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(code.router)
     app.include_router(viva.router)
     app.include_router(study.router)
+    app.include_router(reviews.router)
     app.include_router(replay.router)
 
     @app.get("/health")

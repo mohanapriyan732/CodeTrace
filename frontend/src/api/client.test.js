@@ -43,6 +43,7 @@ describe('frontend API client', () => {
       difficulty: 'advanced',
       language: 'ta',
       focus_weak: false,
+      review_id: null,
     })
   })
 })

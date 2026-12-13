@@ -176,6 +176,10 @@ def test_full_end_to_end_session_flow(tmp_path):
     assert e1.json()["score_delta"] == -15
     assert e1.json()["updated_mastery_score"] == 35
     assert e1.json()["socratic_hint"] is not None
+    viva_reviews = test_db.list_spaced_reviews(session_id=session_id)
+    assert len(viva_reviews) == 1
+    assert viva_reviews[0].stage == 1
+    assert viva_reviews[0].origin == "viva"
 
     # 6. Dedicated hint endpoint
     h_resp = client.post(

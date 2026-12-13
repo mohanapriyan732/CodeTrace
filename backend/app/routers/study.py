@@ -3,9 +3,10 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.db import Database, normalize_concept_tag
-from app.deps import get_db, get_rag_service, get_study_evaluator, get_study_generator, get_topic_service
+from app.deps import get_db, get_rag_service, get_review_service, get_study_evaluator, get_study_generator, get_topic_service
 from app.schemas import (
     Difficulty,
+    EvaluationStatus,
     ExtractedPage,
     Language,
     ReceiptConcept,
@@ -25,6 +26,7 @@ from app.schemas import (
 )
 from app.services.gemini_client import GeminiServiceError
 from app.services.rag_service import RAGService
+from app.services.review_service import SpacedRepetitionService
 from app.services.security import enforce_rate_limit, get_owner_id
 from app.services.study_evaluator import StudyEvaluatorService
 from app.services.study_generator import REFUSAL_EN, REFUSAL_TA, StudyGeneratorService, StudyGroundingError
@@ -34,11 +36,11 @@ router = APIRouter(prefix="/api/sessions", tags=["study"])
 
 MASTERY_EXPLANATION_EN = (
     "Mastery starts at 50 per concept. MASTERED adds 25, PARTIAL adds 5, MISCONCEPTION subtracts 15 (bounded 0-100). "
-    "A concept below 70 is weak. Reviews are scheduled 1, 3, 7 then 14 days after practice; a misconception resets to 1 day."
+    "A concept below 70 is weak. Reviews progress 1 → 3 → 7 days; a failed review resets to 1 day, and a successful Stage 3 review marks it mastered."
 )
 MASTERY_EXPLANATION_TA = (
     "ஒவ்வொரு கருத்துக்கும் தேர்ச்சி 50-ல் தொடங்கும். MASTERED +25, PARTIAL +5, MISCONCEPTION -15 (0-100 எல்லைக்குள்). "
-    "70-க்குக் குறைவான கருத்து பலவீனமானது. மீள்பயிற்சி 1, 3, 7, 14 நாட்களுக்குப் பிறகு திட்டமிடப்படும்; தவறு நடந்தால் மீண்டும் 1 நாள்."
+    "70-க்குக் குறைவான கருத்து பலவீனமானது. மீள்பயிற்சி 1 → 3 → 7 நாட்கள் என அடுத்தடுத்து திட்டமிடப்படும்; தவறு நடந்தால் மீண்டும் 1 நாள்."
 )
 
 
@@ -214,14 +216,24 @@ def generate_study_question(
     if not chunks:
         raise HTTPException(status_code=400, detail="Upload a PDF or paste study text before generating questions.")
 
+    review = None
+    if payload.review_id:
+        review = db.get_spaced_review(payload.review_id)
+        if not review or review["session_id"] != session_id:
+            raise HTTPException(status_code=404, detail="Review not found in this session.")
+        if review["status"] != "active":
+            raise HTTPException(status_code=409, detail="This review has already been mastered.")
+
     topic = None
     if payload.topic_id:
         topic = db.get_topic(session_id, payload.topic_id)
         if not topic:
             raise HTTPException(status_code=404, detail="Topic not found in this session.")
+    elif review and review["topic_id"]:
+        topic = db.get_topic(session_id, review["topic_id"])
 
     weak = db.get_weak_concepts(session_id)
-    concept = payload.concept
+    concept = payload.concept or (review["concept_tag"] if review else None)
     if payload.focus_weak and weak and not concept:
         concept = weak[0]
     if not concept and topic and topic.get("concepts"):
@@ -257,6 +269,13 @@ def generate_study_question(
     )
     language = payload.language or session.feedback_language
     recent = db.get_recent_study_questions(session_id, concept, limit=5)
+    review_question_type = payload.question_type
+    if review and not review_question_type:
+        review_question_type = {
+            1: StudyQuestionType.WHY,
+            2: StudyQuestionType.APPLY,
+            3: StudyQuestionType.PREDICT,
+        }.get(int(review["stage"]), StudyQuestionType.WHY)
 
     try:
         output, citation, source = generator.generate_question(
@@ -268,7 +287,7 @@ def generate_study_question(
             retrieved_chunks=relevant,
             weak_concepts=weak,
             language=language,
-            question_type=payload.question_type,
+            question_type=review_question_type,
             difficulty=difficulty,
             difficulty_reason=difficulty_reason,
             recent_questions=recent,
@@ -291,7 +310,7 @@ def generate_study_question(
     valid_types = {t.value for t in StudyQuestionType}
     question_type_value = (output.question_type or "").strip().lower()
     if question_type_value not in valid_types:
-        question_type_value = payload.question_type.value if payload.question_type else "explain"
+        question_type_value = review_question_type.value if review_question_type else "explain"
     difficulty_value = (output.difficulty or "").strip().lower()
     if difficulty_value not in {d.value for d in Difficulty}:
         difficulty_value = difficulty.value
@@ -308,6 +327,7 @@ def generate_study_question(
         language=language,
         difficulty_reason=difficulty_reason,
         generation_source=source,
+        review_id=payload.review_id,
     )
 
 
@@ -323,6 +343,7 @@ def evaluate_study_answer(
     db: Database = Depends(get_db),
     rag: RAGService = Depends(get_rag_service),
     evaluator: StudyEvaluatorService = Depends(get_study_evaluator),
+    reviews: SpacedRepetitionService = Depends(get_review_service),
 ):
     session = _owned_session(db, request, session_id)
     question = db.get_study_question(payload.question_id)
@@ -373,6 +394,33 @@ def evaluate_study_answer(
         repair_of_attempt_id=payload.repair_of_attempt_id,
     )
 
+    # Review lifecycle is authoritative on the server. A review advances only on a
+    # MASTERED answer that also clears the existing mastery threshold (70).
+    review_outcome = None
+    passed = result.status == EvaluationStatus.MASTERED and score >= 70
+    if question.get("review_id"):
+        review_outcome = reviews.complete_review(
+            question["review_id"],
+            passed=passed,
+            score=score,
+            last_status=result.status.value,
+            question_id=payload.question_id,
+        )
+    elif result.status == EvaluationStatus.MISCONCEPTION or score < 70:
+        topic = db.get_topic(session_id, question["topic_id"]) if question.get("topic_id") else None
+        question_citation = question["citation"]
+        reviews.enroll_weak_concept(
+            session_id=session_id,
+            concept_tag=question["concept_tag"],
+            topic_id=question.get("topic_id"),
+            topic_title=topic["title"] if topic else question["concept_tag"],
+            material_id=question_citation.document_id,
+            material_title=question_citation.document_name,
+            origin="study",
+            last_score=score,
+            last_status=result.status.value,
+        )
+
     return StudyEvaluateResponse(
         attempt_id=attempt_id,
         question_id=payload.question_id,
@@ -393,6 +441,7 @@ def evaluate_study_answer(
         evidence=evidence,
         repair_question=None,
         repaired=repaired,
+        review_outcome=review_outcome,
         created_at=created_at,
     )
 

@@ -26,6 +26,8 @@ export default function App() {
   // so visitors explicitly choose to continue it.
   const [route, setRoute] = useState(() => currentLocation().route)
   const [setupPrefill, setSetupPrefill] = useState(null)
+  const [studyIntent, setStudyIntent] = useState(null)
+  const [workspaceIntent, setWorkspaceIntent] = useState(null)
   const [activeSessionId, setActiveSessionId] = useState(() => {
     const location = currentLocation()
     if (location.route === 'workspace' || location.route === 'study') return location.sessionId
@@ -52,6 +54,8 @@ export default function App() {
 
       setRoute(targetRoute)
       setSetupPrefill(targetRoute === 'setup' && options.prefill ? options.prefill : null)
+      setStudyIntent(targetRoute === 'study' ? options.studyIntent || null : null)
+      setWorkspaceIntent(targetRoute === 'workspace' ? options.workspaceIntent || null : null)
       if (targetRoute === 'workspace' || targetRoute === 'study') {
         setActiveSessionId(targetSessionId)
       }
@@ -71,6 +75,8 @@ export default function App() {
     const handlePopState = () => {
       const location = routeFromPath(window.location.pathname)
       setRoute(location.route)
+      setStudyIntent(null)
+      setWorkspaceIntent(null)
       if (location.route === 'workspace' || location.route === 'study') {
         setActiveSessionId(location.sessionId)
       }
@@ -116,6 +122,19 @@ export default function App() {
     [navigate],
   )
 
+  const handleReviewNow = useCallback(
+    (review) => {
+      if (!review?.session_id) return
+      const intent = { reviewId: review.id, concept: review.concept_tag, topicId: review.topic_id }
+      if (review.origin === 'viva') {
+        navigate('workspace', { sessionId: review.session_id, workspaceIntent: intent })
+      } else {
+        navigate('study', { sessionId: review.session_id, studyIntent: intent })
+      }
+    },
+    [navigate],
+  )
+
   return (
     <div className="min-h-screen bg-charcoal-950 text-slate-100 flex flex-col">
       <Navbar route={route} onNavigate={navigate} activeSessionId={activeSessionId} />
@@ -126,7 +145,12 @@ export default function App() {
         ) : null}
         {route === 'dashboard' ? (
           <ErrorBoundary>
-            <DashboardPage onOpenSession={handleOpenSession} onOpenStudy={handleOpenStudy} onNavigate={navigate} />
+            <DashboardPage
+              onOpenSession={handleOpenSession}
+              onOpenStudy={handleOpenStudy}
+              onNavigate={navigate}
+              onReviewNow={handleReviewNow}
+            />
           </ErrorBoundary>
         ) : null}
         {route === 'setup' || (route === 'study' && !activeSessionId) ? (
@@ -138,13 +162,18 @@ export default function App() {
         ) : null}
         {route === 'workspace' && activeSessionId ? (
           <ErrorBoundary>
-            <WorkspacePage sessionId={activeSessionId} onOpenReplay={() => navigate('replay')} />
+            <WorkspacePage
+              sessionId={activeSessionId}
+              initialIntent={workspaceIntent}
+              onOpenReplay={() => navigate('replay')}
+            />
           </ErrorBoundary>
         ) : null}
         {route === 'study' && activeSessionId ? (
           <ErrorBoundary>
             <StudyPage
               sessionId={activeSessionId}
+              initialIntent={studyIntent}
               onOpenViva={() => navigate('workspace', { sessionId: activeSessionId })}
               onSessionDeleted={() => navigate('landing')}
             />

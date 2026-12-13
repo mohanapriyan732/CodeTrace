@@ -90,6 +90,7 @@ export const api = {
         difficulty: payload.difficulty || null,
         language: payload.language || null,
         focus_weak: Boolean(payload.focusWeak),
+        review_id: payload.reviewId || null,
       }),
     }),
   evaluateStudyAnswer: (sessionId, { questionId, studentAnswer, language = null, repairOfAttemptId = null }) =>
@@ -116,6 +117,8 @@ export const api = {
       body: JSON.stringify({ question, language }),
     }),
   getStudyReviews: (sessionId) => request(`/api/sessions/${sessionId}/study/reviews`),
+  getReviews: () => request('/api/reviews'),
+  fastForwardReview: (reviewId) => request(`/api/reviews/${reviewId}/fast-forward`, { method: 'POST' }),
   getStudyReceipt: (sessionId, language = null) =>
     request(`/api/sessions/${sessionId}/study/receipt${language ? `?language=${language}` : ''}`),
   submitCode: (sessionId, code, language, confirmLanguageMismatch = false) =>
@@ -124,13 +127,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, language, confirm_language_mismatch: confirmLanguageMismatch }),
     }),
-  generateViva: (sessionId, { focusConcept = null, language = null } = {}) =>
+  generateViva: (sessionId, { focusConcept = null, language = null, reviewId = null } = {}) =>
     request(`/api/sessions/${sessionId}/viva/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         focus_concept: focusConcept || null,
         language: language || null,
+        review_id: reviewId || null,
       }),
     }),
   evaluateAnswer: (sessionId, { questionId, studentAnswer, language = null }) =>

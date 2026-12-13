@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 import { api } from '../api/client'
 import CodeEditorPane from '../components/CodeEditorPane'
 import VivaInteractionPane from '../components/VivaInteractionPane'
 import EvidenceMasteryPane from '../components/EvidenceMasteryPane'
 
-export default function WorkspacePage({ sessionId, onOpenReplay }) {
+export default function WorkspacePage({ sessionId, initialIntent = null, onOpenReplay }) {
   const [detail, setDetail] = useState(null)
   const [code, setCode] = useState('')
   const [codeSaved, setCodeSaved] = useState(false)
@@ -82,14 +82,18 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
     }
   }
 
-  const handleGenerateQuestion = async () => {
+  const handleGenerateQuestion = async (overrides = {}) => {
     setLoadingQuestion(true)
     setError('')
     setEvaluation(null)
     setExtraHint(null)
     setStudentAnswer('')
     try {
-      const q = await api.generateViva(sessionId, { language })
+      const q = await api.generateViva(sessionId, {
+        language,
+        focusConcept: overrides.focusConcept || null,
+        reviewId: overrides.reviewId || null,
+      })
       setCurrentQuestion(q)
       await refreshSession()
     } catch (err) {
@@ -98,6 +102,15 @@ export default function WorkspacePage({ sessionId, onOpenReplay }) {
       setLoadingQuestion(false)
     }
   }
+
+  // Dashboard review intent for programming concepts: generate one targeted viva.
+  const intentConsumed = useRef(false)
+  useEffect(() => {
+    if (!initialIntent || intentConsumed.current || !codeSaved || loadingQuestion) return
+    intentConsumed.current = true
+    handleGenerateQuestion({ focusConcept: initialIntent.concept, reviewId: initialIntent.reviewId })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialIntent, codeSaved])
 
   const handleEvaluate = async () => {
     if (!currentQuestion) return

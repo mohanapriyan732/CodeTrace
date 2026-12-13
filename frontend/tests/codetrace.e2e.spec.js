@@ -29,6 +29,7 @@ test('binary search PDF viva: wrong answer, hint, correct answer and mastery', a
   await page.getByRole('button', { name: 'Generate Viva Question' }).click()
   await expect(page.getByText(/Line \d+/).first()).toBeVisible({ timeout: 90000 })
   await expect(page.getByText(/Verified p\./).first()).toBeVisible({ timeout: 90000 })
+  await expect(page.getByRole('button', { name: 'Speak your answer' })).toBeVisible()
 
   const answer = page.locator('#student-answer')
   await answer.fill('It makes the code faster.')
@@ -117,6 +118,19 @@ test('landing brand, theme switch, mobile navigation and responsive layout', asy
   await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('dashboard shows the bilingual spaced repetition queue', async ({ page }) => {
+  await page.goto('/dashboard')
+  await expect(page.getByRole('heading', { name: /Spaced Repetition/ })).toBeVisible({ timeout: 30000 })
+  await expect(page.getByText('Strengthen what you have learned through timely revision.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'தமிழ்' }).click()
+  await expect(page.getByRole('heading', { name: /இடைவெளி மீள்பயிற்சி/ })).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
 test('quick start forwards uploads and sample topics into setup', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible()
@@ -178,6 +192,7 @@ test('study mode is material-first and refuses out-of-scope questions', async ({
   await page.getByRole('button', { name: 'Generate question' }).click()
 
   await expect(page.getByText(/Verified p\./).first()).toBeVisible({ timeout: 90000 })
+  await expect(page.getByRole('button', { name: 'Speak your answer' })).toBeVisible()
   const answer = page.locator('#study-answer')
   await answer.fill('Binary search is faster than linear search.')
   await page.getByRole('button', { name: 'Submit explanation' }).click()

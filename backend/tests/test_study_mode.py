@@ -1,4 +1,5 @@
 import re
+from datetime import UTC, datetime
 
 import pymupdf
 import pytest
@@ -32,6 +33,7 @@ from app.schemas import (
 )
 from app.services.gemini_client import GeminiClient
 from app.services.rag_service import RAGService
+from app.services.review_service import SpacedRepetitionService
 from app.services.study_evaluator import StudyEvaluatorService
 from app.services.study_generator import StudyGeneratorService, StudyGroundingError
 from app.services.topic_service import TopicExtractionService
@@ -576,53 +578,88 @@ def test_text_ingestion_deletion_and_ownership(tmp_path):
 def test_spaced_repetition_schedule_is_stored(tmp_path):
     db = Database(db_path=str(tmp_path / "srs.db"))
     sid = db.create_session("Biology", "Photosynthesis", "unspecified", Language.EN, owner_id="owner").id
-    question = db.save_study_question(
+    service = SpacedRepetitionService(db)
+    now = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
+
+    review = service.enroll_weak_concept(
         session_id=sid,
-        topic_id=None,
         concept_tag="chlorophyll",
-        question="Why is chlorophyll green?",
-        question_type="why",
-        difficulty="intermediate",
-        expected_reasoning_points=["absorbs red and blue"],
-        rubric={},
-        citation=VerifiedCitation(),
-        language=Language.EN,
+        topic_id=None,
+        topic_title="Chlorophyll",
+        material_id="doc-1",
+        material_title="biology.pdf",
+        origin="study",
+        last_score=35,
+        last_status="MISCONCEPTION",
+        now=now,
     )
-    citation = VerifiedCitation()
-    checks = [LLMReasoningCheck(point="p", met=True, evidence="e")]
+    assert review["stage"] == 1
+    assert datetime.fromisoformat(review["next_review_at"]) == now.replace(day=2)
 
-    def attempt(status):
-        return db.record_study_attempt(
-            question_id=question.question_id,
-            session_id=sid,
-            concept_tag="chlorophyll",
-            student_answer="Because it reflects green light while absorbing red and blue.",
-            status=status,
-            score_delta=25 if status == EvaluationStatus.MASTERED else -15,
-            feedback="f",
-            reasoning_checks=checks,
-            citation=citation,
-            socratic_hint=None,
-            misconception_summary=None,
-            reasoning_quality="developing",
-            correct_points=[],
-            missing_points=[],
-            incorrect_claims=[],
-            evidence=None,
-        )
+    first = service.complete_review(
+        review["id"],
+        passed=True,
+        score=75,
+        last_status="MASTERED",
+        question_id="q1",
+        now=now,
+    )
+    assert first.action == "advanced"
+    assert first.stage == 2
+    assert first.interval_days == 3
+    assert first.next_review_at == now.replace(day=4)
 
-    attempt(EvaluationStatus.MASTERED)
-    items = {i.concept_tag: i for i in db.get_review_items(sid)}
-    assert items["chlorophyll"].review_interval_days == 1
-    assert items["chlorophyll"].next_review_at is not None
+    # The same question cannot advance a review twice.
+    duplicate = service.complete_review(
+        review["id"],
+        passed=True,
+        score=100,
+        last_status="MASTERED",
+        question_id="q1",
+        now=now,
+    )
+    assert duplicate.action == "unchanged"
+    assert duplicate.stage == 2
 
-    attempt(EvaluationStatus.MASTERED)
-    items = {i.concept_tag: i for i in db.get_review_items(sid)}
-    assert items["chlorophyll"].review_interval_days == 3
+    second = service.complete_review(
+        review["id"],
+        passed=True,
+        score=80,
+        last_status="MASTERED",
+        question_id="q2",
+        now=now,
+    )
+    assert second.stage == 3
+    assert second.interval_days == 7
 
-    attempt(EvaluationStatus.MISCONCEPTION)
-    items = {i.concept_tag: i for i in db.get_review_items(sid)}
-    assert items["chlorophyll"].review_interval_days == 1
+    mastered = service.complete_review(
+        review["id"],
+        passed=True,
+        score=90,
+        last_status="MASTERED",
+        question_id="q3",
+        now=now,
+    )
+    assert mastered.action == "mastered"
+    assert mastered.status == "mastered"
+    assert mastered.next_review_at is None
+
+    # A new weak result resets the identity to Stage 1 / +1 day.
+    reset = service.enroll_weak_concept(
+        session_id=sid,
+        concept_tag="chlorophyll",
+        topic_id=None,
+        topic_title="Chlorophyll",
+        material_id="doc-1",
+        material_title="biology.pdf",
+        origin="study",
+        last_score=25,
+        last_status="MISCONCEPTION",
+        now=now,
+    )
+    assert reset["stage"] == 1
+    assert reset["status"] == "active"
+    assert datetime.fromisoformat(reset["next_review_at"]) == now.replace(day=2)
 
 
 def test_repair_loop_records_repaired(tmp_path):
@@ -778,3 +815,85 @@ def test_receipt_uses_recorded_attempts(tmp_path):
     assert receipt["verified_citation_count"] == 1
     assert receipt["concepts"][0]["concept_tag"] == "photosynthesis"
     assert receipt["recommended_actions"]
+
+def test_review_question_advances_schedule_end_to_end(tmp_path):
+    db = Database(db_path=str(tmp_path / "review_flow.db"))
+    service = SpacedRepetitionService(db)
+
+    class GroundedReviewAI:
+        def generate_structured(self, system_prompt, user_prompt, response_schema, temperature=0.2):
+            if response_schema is LLMStudyQuestionOutput:
+                match = re.search(r"\[chunk_id=([^\s|]+) \| page=(\d+)[^\]]*\]\n(.+)", user_prompt)
+                assert match
+                chunk_id, page, text = match.group(1), int(match.group(2)), match.group(3)
+                return LLMStudyQuestionOutput(
+                    question="Why is ATP required to fix carbon dioxide in the Calvin cycle?",
+                    question_type="why",
+                    concept_tag="calvin-cycle",
+                    difficulty="intermediate",
+                    expected_reasoning_points=["ATP provides energy for carbon fixation"],
+                    required_points=["ATP provides energy"],
+                    cited_chunk_id=chunk_id,
+                    cited_page_number=page,
+                    source_quote=text.strip()[:90],
+                    covered_in_notes=True,
+                )
+            if response_schema is LLMStudyEvaluationOutput:
+                return _evaluation(
+                    status=EvaluationStatus.MASTERED,
+                    feedback="You explained the energy coupling correctly.",
+                    reasoning_checks=[LLMReasoningCheck(point="ATP", met=True, evidence="Stated.")],
+                    cited_chunk_id=None,
+                    cited_page_number=None,
+                    source_quote="",
+                )
+            if response_schema is LLMCritiqueOutput:
+                return LLMCritiqueOutput(
+                    justified=True, corrected_status=EvaluationStatus.MASTERED, reason="Complete."
+                )
+            raise AssertionError(response_schema)
+
+    client = TestClient(_app(db, generator_ai=GroundedReviewAI(), evaluator_ai=GroundedReviewAI()))
+    sid = _new_session(client)
+    _upload(client, sid)
+    review = service.enroll_weak_concept(
+        session_id=sid,
+        concept_tag="calvin-cycle",
+        topic_id=None,
+        topic_title="Calvin cycle",
+        material_id="",
+        material_title="biology.pdf",
+        origin="study",
+        last_score=40,
+        last_status="MISCONCEPTION",
+    )
+
+    generated = client.post(f"/api/sessions/{sid}/study/generate", json={"review_id": review["id"]})
+    assert generated.status_code == 201, generated.text
+    body = generated.json()
+    assert body["review_id"] == review["id"]
+
+    answer = (
+        "ATP provides the energy and NADPH the reducing power for the Calvin cycle, "
+        "so RuBisCO can fix carbon dioxide into an organic intermediate that is "
+        "subsequently reduced into glucose in the stroma."
+    )
+    evaluated = client.post(
+        f"/api/sessions/{sid}/study/evaluate",
+        json={"question_id": body["question_id"], "student_answer": answer},
+    )
+    assert evaluated.status_code == 200, evaluated.text
+    outcome = evaluated.json()["review_outcome"]
+    assert outcome["action"] == "advanced"
+    assert outcome["stage"] == 2
+    assert outcome["interval_days"] == 3
+    assert db.get_spaced_review(review["id"])["stage"] == 2
+
+    # Re-evaluating the same question cannot advance the review twice.
+    duplicate = client.post(
+        f"/api/sessions/{sid}/study/evaluate",
+        json={"question_id": body["question_id"], "student_answer": answer},
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["review_outcome"]["action"] == "unchanged"
+    assert db.get_spaced_review(review["id"])["stage"] == 2

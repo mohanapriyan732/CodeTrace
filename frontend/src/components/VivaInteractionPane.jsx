@@ -1,4 +1,6 @@
 import { AlertTriangle, CheckCircle2, HelpCircle, Lightbulb, RefreshCw, Send, Sparkles } from 'lucide-react'
+import ReviewOutcomeBanner from './ReviewOutcomeBanner'
+import SpeechInputControl from './SpeechInputControl'
 
 const STATUS_STYLES = {
   MASTERED: {
@@ -112,39 +114,43 @@ export default function VivaInteractionPane({
             <label htmlFor="student-answer" className="block text-xs font-medium text-slate-300">
               Explain your reasoning (state transitions, invariants, or edge cases):
             </label>
-            <textarea
+            <SpeechInputControl
               id="student-answer"
               rows={4}
               value={studentAnswer}
-              onChange={(e) => onChangeAnswer(e.target.value)}
+              onChange={onChangeAnswer}
+              language={language}
               placeholder={
                 language === 'ta'
                   ? 'இந்த வரி ஏன் இவ்வாறு செயல்படுகிறது என்பதை விளக்கவும்...'
                   : 'Explain why this line behaves this way and what happens to variables...'
               }
-              className="w-full rounded-xl border border-charcoal-700 bg-charcoal-950 p-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-500 focus:outline-none"
+              resetKey={currentQuestion.question_id}
+              submitting={evaluating}
+              secondaryAction={
+                <button
+                  type="button"
+                  onClick={onRequestHint}
+                  disabled={loadingHint}
+                  aria-label="Need Socratic Hint"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-charcoal-700 bg-charcoal-800 px-2.5 py-2 text-xs font-medium text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition"
+                >
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{loadingHint ? 'Thinking...' : 'Hint'}</span>
+                </button>
+              }
+              action={
+                <button
+                  type="button"
+                  onClick={onEvaluate}
+                  disabled={evaluating || studentAnswer.trim().length < 2}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50 transition"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {evaluating ? 'Evaluating...' : 'Submit Explanation'}
+                </button>
+              }
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onRequestHint}
-                disabled={loadingHint}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-charcoal-700 bg-charcoal-800 px-3 py-2 text-xs font-medium text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition"
-              >
-                <Lightbulb className="h-3.5 w-3.5" />
-                {loadingHint ? 'Thinking...' : 'Need Socratic Hint'}
-              </button>
-
-              <button
-                type="button"
-                onClick={onEvaluate}
-                disabled={evaluating || studentAnswer.trim().length < 2}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50 transition"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {evaluating ? 'Evaluating...' : 'Submit Explanation'}
-              </button>
-            </div>
           </div>
 
           {extraHint ? (
@@ -238,6 +244,8 @@ export default function VivaInteractionPane({
                   ) : null}
                 </div>
               ) : null}
+
+              <ReviewOutcomeBanner outcome={evaluation.review_outcome} language={language} />
             </div>
           ) : null}
         </div>

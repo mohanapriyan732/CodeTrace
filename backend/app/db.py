@@ -4,7 +4,7 @@ import sqlite3
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import numpy as np
 
@@ -18,6 +18,7 @@ from app.schemas import (
     Language,
     LLMReasoningCheck,
     ReviewItemResponse,
+    ReviewRecordResponse,
     SessionResponse,
     StudyQuestionResponse,
     VerifiedCitation,
@@ -33,6 +34,9 @@ def normalize_concept_tag(concept_tag: str) -> str:
     normalized = re.sub(r"[^a-z0-9]+", "-", (concept_tag or "").strip().lower())
     normalized = normalized.strip("-")
     return (normalized or "general-concept")[:100]
+
+
+REVIEW_INTERVAL_DAYS = {1: 1, 2: 3, 3: 7}
 
 
 class Database:
@@ -126,6 +130,7 @@ class Database:
                     citation_json TEXT NOT NULL,
                     language TEXT NOT NULL,
                     prioritized_weak_concept TEXT,
+                    review_id TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
                     FOREIGN KEY (code_id) REFERENCES code_submissions(id) ON DELETE CASCADE
@@ -200,6 +205,7 @@ class Database:
                     difficulty_reason TEXT NOT NULL DEFAULT '',
                     generation_source TEXT NOT NULL DEFAULT 'ai',
                     parent_attempt_id TEXT,
+                    review_id TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
                     FOREIGN KEY (topic_id) REFERENCES document_topics(id) ON DELETE SET NULL
@@ -232,6 +238,33 @@ class Database:
                 );
 
                 CREATE INDEX IF NOT EXISTS idx_study_attempts_session ON study_attempts(session_id);
+
+                CREATE TABLE IF NOT EXISTS spaced_reviews (
+                    id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    concept_tag TEXT NOT NULL,
+                    topic_id TEXT,
+                    topic_title TEXT NOT NULL,
+                    material_id TEXT NOT NULL DEFAULT '',
+                    material_title TEXT NOT NULL DEFAULT '',
+                    origin TEXT NOT NULL DEFAULT 'study',
+                    stage INTEGER NOT NULL DEFAULT 1,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    next_review_at TEXT,
+                    last_score INTEGER,
+                    last_status TEXT,
+                    last_question_id TEXT,
+                    last_reviewed_at TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+                    FOREIGN KEY (topic_id) REFERENCES document_topics(id) ON DELETE SET NULL
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_identity
+                    ON spaced_reviews(session_id, concept_tag, material_id);
+                CREATE INDEX IF NOT EXISTS idx_reviews_session_due
+                    ON spaced_reviews(session_id, status, next_review_at);
                 """
             )
             session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
@@ -250,6 +283,13 @@ class Database:
             attempt_columns = {row["name"] for row in conn.execute("PRAGMA table_info(answer_attempts)").fetchall()}
             if "evidence_json" not in attempt_columns:
                 conn.execute("ALTER TABLE answer_attempts ADD COLUMN evidence_json TEXT")
+
+            study_question_columns = {row["name"] for row in conn.execute("PRAGMA table_info(study_questions)").fetchall()}
+            if "review_id" not in study_question_columns:
+                conn.execute("ALTER TABLE study_questions ADD COLUMN review_id TEXT")
+            viva_question_columns = {row["name"] for row in conn.execute("PRAGMA table_info(viva_questions)").fetchall()}
+            if "review_id" not in viva_question_columns:
+                conn.execute("ALTER TABLE viva_questions ADD COLUMN review_id TEXT")
 
             document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
             if "source_type" not in document_columns:
@@ -651,6 +691,7 @@ class Database:
         difficulty_reason: str = "",
         generation_source: str = "ai",
         parent_attempt_id: str | None = None,
+        review_id: str | None = None,
     ) -> StudyQuestionResponse:
         qid = str(uuid.uuid4())[:12]
         now = _utc_now()
@@ -661,8 +702,8 @@ class Database:
                 INSERT INTO study_questions (
                     id, session_id, topic_id, concept_tag, question, question_type, difficulty,
                     expected_reasoning_json, rubric_json, citation_json, language,
-                    difficulty_reason, generation_source, parent_attempt_id, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    difficulty_reason, generation_source, parent_attempt_id, review_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     qid,
@@ -679,6 +720,7 @@ class Database:
                     difficulty_reason,
                     generation_source,
                     parent_attempt_id,
+                    review_id,
                     now,
                 ),
             )
@@ -696,6 +738,7 @@ class Database:
             difficulty_reason=difficulty_reason,
             generation_source=generation_source,
             parent_attempt_id=parent_attempt_id,
+            review_id=review_id,
             created_at=datetime.fromisoformat(now),
         )
 
@@ -731,6 +774,7 @@ class Database:
                 difficulty_reason=r["difficulty_reason"],
                 generation_source=r["generation_source"],
                 parent_attempt_id=r["parent_attempt_id"],
+                review_id=r["review_id"],
                 created_at=datetime.fromisoformat(r["created_at"]),
             )
             for r in rows
@@ -797,6 +841,7 @@ class Database:
         citation: VerifiedCitation,
         language: Language,
         prioritized_weak_concept: str | None,
+        review_id: str | None = None,
     ) -> VivaQuestionResponse:
         concept_tag = normalize_concept_tag(concept_tag)
         qid = str(uuid.uuid4())[:12]
@@ -807,8 +852,8 @@ class Database:
                 INSERT INTO viva_questions (
                     id, session_id, code_id, target_line, target_line_code, concept_tag,
                     question, expected_reasoning_json, citation_json, language,
-                    prioritized_weak_concept, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    prioritized_weak_concept, review_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     qid,
@@ -822,6 +867,7 @@ class Database:
                     citation.model_dump_json(),
                     language.value,
                     prioritized_weak_concept,
+                    review_id,
                     now,
                 ),
             )
@@ -837,6 +883,7 @@ class Database:
             citation=citation,
             language=language,
             prioritized_weak_concept=prioritized_weak_concept,
+            review_id=review_id,
             created_at=datetime.fromisoformat(now),
         )
 
@@ -897,27 +944,12 @@ class Database:
         misconception_count = (existing["misconception_count"] if existing else 0) + (
             1 if status == EvaluationStatus.MISCONCEPTION else 0
         )
-        previous_reviews = (existing["review_count"] if existing else 0) or 0
-
-        # Simple spaced-repetition schedule: 1 -> 3 -> 7 -> 14 days. A miss resets to 1 day.
-        if status == EvaluationStatus.MISCONCEPTION:
-            interval = 1
-            review_count = 0
-        elif status == EvaluationStatus.PARTIAL:
-            interval = 3 if previous_reviews >= 2 else 1
-            review_count = previous_reviews + 1
-        else:
-            interval = (1, 3, 7, 14)[min(previous_reviews, 3)]
-            review_count = previous_reviews + 1
-        next_review = (datetime.fromisoformat(now) + timedelta(days=interval)).isoformat()
-
         conn.execute(
             """
             INSERT INTO concept_mastery (
                 session_id, concept_tag, mastery_score, attempts_count,
-                mastered_count, partial_count, misconception_count, last_status,
-                review_interval_days, review_count, next_review_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mastered_count, partial_count, misconception_count, last_status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(session_id, concept_tag) DO UPDATE SET
                 mastery_score = excluded.mastery_score,
                 attempts_count = excluded.attempts_count,
@@ -925,9 +957,6 @@ class Database:
                 partial_count = excluded.partial_count,
                 misconception_count = excluded.misconception_count,
                 last_status = excluded.last_status,
-                review_interval_days = excluded.review_interval_days,
-                review_count = excluded.review_count,
-                next_review_at = excluded.next_review_at,
                 updated_at = excluded.updated_at
             """,
             (
@@ -939,9 +968,6 @@ class Database:
                 partial_count,
                 misconception_count,
                 status.value,
-                interval,
-                review_count,
-                next_review,
                 now,
             ),
         )
@@ -1153,32 +1179,196 @@ class Database:
             )
         return self.get_topic(session_id, topic_id)
 
-    def get_review_items(self, session_id: str) -> list[ReviewItemResponse]:
+    @staticmethod
+    def _review_response_from_row(row, now: datetime) -> ReviewRecordResponse:
+        row_keys = set(row.keys())
+        next_at = datetime.fromisoformat(row["next_review_at"]) if row["next_review_at"] else None
+        stage = int(row["stage"] or 1)
+        material_id = row["material_id"] or ""
+        document_name = row["document_name"] if "document_name" in row_keys else None
+        return ReviewRecordResponse(
+            id=row["id"],
+            session_id=row["session_id"],
+            session_subject=row["session_subject"] if "session_subject" in row_keys else "",
+            session_assignment=row["session_assignment"] if "session_assignment" in row_keys else "",
+            concept_tag=row["concept_tag"],
+            topic_id=row["topic_id"],
+            topic_title=row["topic_title"],
+            material_id=material_id,
+            material_title=row["material_title"] or document_name or "",
+            material_available=bool(not material_id or document_name),
+            stage=stage,
+            status=row["status"],
+            origin=row["origin"] or "study",
+            next_review_at=next_at,
+            last_score=row["last_score"],
+            last_status=row["last_status"],
+            last_reviewed_at=datetime.fromisoformat(row["last_reviewed_at"]) if row["last_reviewed_at"] else None,
+            created_at=datetime.fromisoformat(row["created_at"]),
+            updated_at=datetime.fromisoformat(row["updated_at"]),
+            due=bool(row["status"] == "active" and next_at and next_at <= now),
+            interval_days=REVIEW_INTERVAL_DAYS.get(stage, 1),
+        )
+
+    def list_spaced_reviews(
+        self,
+        owner_id: str | None = None,
+        session_id: str | None = None,
+    ) -> list[ReviewRecordResponse]:
         now = datetime.now(UTC)
+        clauses: list[str] = []
+        params: list[object] = []
+        if owner_id is not None:
+            clauses.append("s.owner_id = ?")
+            params.append(owner_id)
+        if session_id is not None:
+            clauses.append("r.session_id = ?")
+            params.append(session_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.connect() as conn:
             rows = conn.execute(
-                """
-                SELECT * FROM concept_mastery
-                WHERE session_id = ? AND next_review_at IS NOT NULL
-                ORDER BY next_review_at ASC
+                f"""
+                SELECT r.*, s.subject AS session_subject, s.assignment AS session_assignment,
+                       d.filename AS document_name
+                FROM spaced_reviews r
+                JOIN sessions s ON s.id = r.session_id
+                LEFT JOIN documents d ON d.id = r.material_id
+                {where}
+                ORDER BY r.next_review_at ASC, r.created_at ASC
                 """,
-                (session_id,),
+                tuple(params),
             ).fetchall()
-        items: list[ReviewItemResponse] = []
-        for r in rows:
-            next_at = datetime.fromisoformat(r["next_review_at"]) if r["next_review_at"] else None
-            items.append(
-                ReviewItemResponse(
-                    concept_tag=r["concept_tag"],
-                    mastery_score=r["mastery_score"],
-                    attempts_count=r["attempts_count"],
-                    last_status=EvaluationStatus(r["last_status"]) if r["last_status"] else None,
-                    next_review_at=next_at,
-                    review_interval_days=r["review_interval_days"] or 1,
-                    due=bool(next_at and next_at <= now),
-                )
+        return [self._review_response_from_row(row, now) for row in rows]
+
+    def get_spaced_review(self, review_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM spaced_reviews WHERE id = ?", (review_id,)).fetchone()
+        return dict(row) if row else None
+
+    def enroll_or_reset_spaced_review(
+        self,
+        *,
+        session_id: str,
+        concept_tag: str,
+        topic_id: str | None,
+        topic_title: str,
+        material_id: str,
+        material_title: str,
+        origin: str,
+        next_review_at: str,
+        last_score: int | None,
+        last_status: str | None,
+    ) -> dict:
+        now = _utc_now()
+        concept_tag = normalize_concept_tag(concept_tag)
+        review_id = str(uuid.uuid4())[:12]
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO spaced_reviews (
+                    id, session_id, concept_tag, topic_id, topic_title, material_id,
+                    material_title, origin, stage, status, next_review_at, last_score,
+                    last_status, last_question_id, last_reviewed_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?, ?, NULL, NULL, ?, ?)
+                ON CONFLICT(session_id, concept_tag, material_id) DO UPDATE SET
+                    topic_id = excluded.topic_id,
+                    topic_title = excluded.topic_title,
+                    material_title = excluded.material_title,
+                    origin = excluded.origin,
+                    stage = 1,
+                    status = 'active',
+                    next_review_at = excluded.next_review_at,
+                    last_score = excluded.last_score,
+                    last_status = excluded.last_status,
+                    last_question_id = NULL,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    review_id,
+                    session_id,
+                    concept_tag,
+                    topic_id,
+                    topic_title[:160],
+                    material_id or "",
+                    material_title[:200],
+                    origin,
+                    next_review_at,
+                    last_score,
+                    last_status,
+                    now,
+                    now,
+                ),
             )
-        return items
+            row = conn.execute(
+                "SELECT * FROM spaced_reviews WHERE session_id = ? AND concept_tag = ? AND material_id = ?",
+                (session_id, concept_tag, material_id or ""),
+            ).fetchone()
+        return dict(row)
+
+    def update_spaced_review(
+        self,
+        review_id: str,
+        *,
+        stage: int,
+        status: str,
+        next_review_at: str | None,
+        last_score: int | None,
+        last_status: str | None,
+        last_question_id: str | None,
+    ) -> dict | None:
+        now = _utc_now()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE spaced_reviews
+                SET stage = ?, status = ?, next_review_at = ?, last_score = ?,
+                    last_status = ?, last_question_id = ?, last_reviewed_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (stage, status, next_review_at, last_score, last_status, last_question_id, now, now, review_id),
+            )
+            row = conn.execute("SELECT * FROM spaced_reviews WHERE id = ?", (review_id,)).fetchone()
+        return dict(row) if row else None
+
+    def fast_forward_spaced_review(self, review_id: str, owner_id: str) -> ReviewRecordResponse | None:
+        now = datetime.now(UTC)
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT r.* FROM spaced_reviews r
+                JOIN sessions s ON s.id = r.session_id
+                WHERE r.id = ? AND s.owner_id = ? AND r.status = 'active'
+                """,
+                (review_id, owner_id),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                "UPDATE spaced_reviews SET next_review_at = ?, updated_at = ? WHERE id = ?",
+                (now.isoformat(), now.isoformat(), review_id),
+            )
+        items = self.list_spaced_reviews(owner_id=owner_id)
+        return next((item for item in items if item.id == review_id), None)
+
+    def get_review_items(self, session_id: str) -> list[ReviewItemResponse]:
+        items = [item for item in self.list_spaced_reviews(session_id=session_id) if item.status == "active"]
+        return [
+            ReviewItemResponse(
+                concept_tag=item.concept_tag,
+                mastery_score=item.last_score or 0,
+                attempts_count=0,
+                last_status=EvaluationStatus(item.last_status) if item.last_status in {"MASTERED", "PARTIAL", "MISCONCEPTION"} else None,
+                next_review_at=item.next_review_at,
+                review_interval_days=item.interval_days,
+                due=item.due,
+                review_id=item.id,
+                topic_title=item.topic_title,
+                material_title=item.material_title,
+                stage=item.stage,
+                status=item.status,
+            )
+            for item in items
+        ]
 
     def get_weak_concepts(self, session_id: str, threshold: int = 70) -> list[str]:
         with self.connect() as conn:
